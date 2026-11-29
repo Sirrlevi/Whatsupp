@@ -101,4 +101,12 @@ class ChatMappingTest {
         val items = buildChatItems(listOf(msg("a", false, at(19, 9, 0)), msg("b", true, at(20, 9, 0))), "Sam", now)
         assertEquals(listOf("Yesterday", "Today"), items.filterIsInstance<WaChatItem.Day>().map { it.label })
     }
+
+    @Test fun listTimeFollowsTheChatListRules() {
+        val now = at(20, 15, 0)
+        assertEquals("9:05 AM", ChatFormatting.listTime(at(20, 9, 5), now))
+        assertEquals("Yesterday", ChatFormatting.listTime(at(19, 22, 0), now))
+        assertEquals(java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(java.util.Date(at(16, 10, 0))), ChatFormatting.listTime(at(16, 10, 0), now))
+        assertEquals("01/11/26", ChatFormatting.listTime(at(1, 10, 0), now))
+    }
 }

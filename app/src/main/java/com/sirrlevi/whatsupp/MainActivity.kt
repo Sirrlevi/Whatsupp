@@ -100,7 +100,16 @@ import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.PrankFrame
+import com.sirrlevi.whatsupp.ui.WaArchivedRow
+import com.sirrlevi.whatsupp.ui.WaBottomNav
+import com.sirrlevi.whatsupp.ui.WaChatRow
 import com.sirrlevi.whatsupp.ui.WaChatScaffold
+import com.sirrlevi.whatsupp.ui.WaChipRow
+import com.sirrlevi.whatsupp.ui.WaChipSpec
+import com.sirrlevi.whatsupp.ui.WaDefaultAvatar
+import com.sirrlevi.whatsupp.ui.WaHomeHeader
+import com.sirrlevi.whatsupp.ui.WaNewChatFab
+import com.sirrlevi.whatsupp.ui.WaSearchField
 import com.sirrlevi.whatsupp.ui.WaDensityRoot
 import com.sirrlevi.whatsupp.ui.WaDoodleWallpaper
 import com.sirrlevi.whatsupp.ui.WaInputBar
@@ -338,7 +347,7 @@ private enum class HomeTab(val label: String) {
 }
 
 @Composable
-private fun HomeScreen(
+internal fun HomeScreen(
     contacts: List<ContactEntity>,
     database: WhatsuppDatabase,
     onOpenChat: (ContactEntity) -> Unit,
@@ -373,166 +382,133 @@ private fun HomeScreen(
                 .thenByDescending { latestMessages[it.id]?.timestamp ?: it.createdAt }
         )
 
-    Column(Modifier.fillMaxSize().background(AppBg)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showArchived) {
-                IconButton(onClick = { showArchived = false; search = ""; filter = "All" }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = AppText)
-                }
-                Text("Archived", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppText, modifier = Modifier.weight(1f))
-            } else {
-                Text("Whatsupp", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = AppText, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onNotify("Camera preview is not connected; choose an image from a chat attachment instead.") }) {
-                    Icon(Icons.Default.CameraAlt, null, tint = AppText)
-                }
-                IconButton(onClick = onNewContact) { Icon(Icons.Default.Add, null, tint = AppText) }
-            }
-            Box {
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, null, tint = AppText) }
-                androidx.compose.material3.DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Manage contacts") },
-                        onClick = { showMenu = false; onManageContacts() },
-                        leadingIcon = { Icon(Icons.Default.Contacts, null) }
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Settings") },
-                        onClick = { showMenu = false; onSettings() },
-                        leadingIcon = { Icon(Icons.Default.Settings, null) }
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("About Whatsupp") },
-                        onClick = { showMenu = false; onNotify("Whatsupp stores conversations locally on this device.") },
-                        leadingIcon = { Icon(Icons.Default.Info, null) }
-                    )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Search contacts and chats", color = AppMuted) },
-            leadingIcon = { Icon(Icons.Default.Search, null, tint = AppMuted) },
-            trailingIcon = {
-                if (search.isNotEmpty()) {
-                    IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, null, tint = AppMuted) }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)
-        )
-
-        if (!showArchived) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                listOf("All", "Unread", "Favorites").forEach { item ->
-                    FilterChip(
-                        selected = filter == item,
-                        onClick = { filter = item; tab = HomeTab.CHATS },
-                        label = { Text(item, fontSize = 12.sp) }
-                    )
-                }
-                IconButton(onClick = onNewContact, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Add, null, tint = AppMuted)
-                }
-            }
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                HomeTab.CHATS -> {
-                    Column(Modifier.fillMaxSize()) {
-                        if (!showArchived) {
-                            Row(
-                                Modifier.fillMaxWidth().combinedClickable(onClick = { showArchived = true; search = ""; filter = "All" })
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Archive, null, tint = AppMuted, modifier = Modifier.size(23.dp))
-                                Spacer(Modifier.width(24.dp))
-                                Text("Archived", color = AppText, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                Text(archivedCount.toString(), color = AppMuted, fontSize = 12.sp)
-                                Icon(Icons.Default.KeyboardArrowRight, null, tint = AppMuted)
-                            }
+    val waPalette = if (ThemeState.isDark) WaPalettes.Dark else WaPalettes.Light
+    val unreadChats = contacts.count { c ->
+        !c.isArchived && latestMessages[c.id]?.let { m -> !m.outgoing && !m.isDeleted } == true
+    }
+    CompositionLocalProvider(LocalWaPalette provides waPalette) {
+        WaDensityRoot {
+            Column(Modifier.fillMaxSize().background(waPalette.topBar)) {
+                WaHomeHeader(
+                    title = if (showArchived) "Archived" else "Whatsupp",
+                    showBack = showArchived,
+                    onBack = { showArchived = false; search = ""; filter = "All" },
+                    onRupee = { onNotify("Payments are not available in Whatsupp.") },
+                    onCamera = { onNotify("Camera preview is not connected; choose an image from a chat attachment instead.") },
+                    onMore = { showMenu = true },
+                    menu = {
+                        androidx.compose.material3.DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Manage contacts") },
+                                onClick = { showMenu = false; onManageContacts() },
+                                leadingIcon = { Icon(Icons.Default.Contacts, null) }
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Settings") },
+                                onClick = { showMenu = false; onSettings() },
+                                leadingIcon = { Icon(Icons.Default.Settings, null) }
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("About Whatsupp") },
+                                onClick = { showMenu = false; onNotify("Whatsupp stores conversations locally on this device.") },
+                                leadingIcon = { Icon(Icons.Default.Info, null) }
+                            )
                         }
-                        if (visibleContacts.isEmpty()) {
-                            if (showArchived) {
-                                Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Default.Archive, null, tint = AppMuted, modifier = Modifier.size(46.dp))
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("No archived chats", color = AppText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                )
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
+                        HomeTab.CHATS -> {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 230.px)) {
+                                item(key = "search") {
+                                    Column {
+                                        Spacer(Modifier.height(12.px))
+                                        WaSearchField(value = search, onValueChange = { search = it }, placeholder = "Search")
+                                        Spacer(Modifier.height(if (showArchived) 24.px else 67.px))
+                                    }
                                 }
-                            } else {
-                                EmptyHome(onAdd = onNewContact, onManage = onManageContacts)
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(bottom = 16.dp)
-                            ) {
-                                items(visibleContacts, key = { it.id }) { contact ->
-                                    ChatListRow(
-                                        contact = contact,
-                                        database = database,
-                                        onClick = { onOpenChat(contact) },
-                                        onLongClick = { selectedContact = contact }
-                                    )
+                                if (!showArchived) {
+                                    item(key = "chips") {
+                                        Column {
+                                            WaChipRow(
+                                                chips = listOf(
+                                                    WaChipSpec("All", filter == "All", { filter = "All"; tab = HomeTab.CHATS }),
+                                                    WaChipSpec(
+                                                        "Unread", filter == "Unread", { filter = "Unread"; tab = HomeTab.CHATS },
+                                                        count = if (unreadChats > 0) (if (unreadChats > 99) "99+" else unreadChats.toString()) else null
+                                                    ),
+                                                    WaChipSpec("Favorites", filter == "Favorites", { filter = "Favorites"; tab = HomeTab.CHATS })
+                                                ),
+                                                onAdd = onNewContact
+                                            )
+                                            Spacer(Modifier.height(43.5f.px))
+                                        }
+                                    }
+                                    item(key = "archived") {
+                                        WaArchivedRow(
+                                            count = archivedCount,
+                                            onClick = { showArchived = true; search = ""; filter = "All" }
+                                        )
+                                    }
+                                }
+                                if (visibleContacts.isEmpty()) {
+                                    item(key = "empty") {
+                                        Box(Modifier.fillParentMaxHeight(0.6f)) {
+                                            if (showArchived) {
+                                                Column(
+                                                    Modifier.fillMaxSize().padding(28.px),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    Icon(Icons.Default.Archive, null, tint = waPalette.muted, modifier = Modifier.size(120.px))
+                                                    Spacer(Modifier.height(12.dp))
+                                                    Text("No archived chats", color = waPalette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            } else {
+                                                EmptyHome(onAdd = onNewContact, onManage = onManageContacts)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    items(visibleContacts, key = { it.id }) { contact ->
+                                        val last = latestMessages[contact.id]
+                                        WaChatRow(
+                                            name = contact.name,
+                                            time = ChatFormatting.listTime(last?.timestamp ?: contact.createdAt),
+                                            preview = last?.let {
+                                                if (it.isDeleted) "This message was deleted" else ChatFormatting.preview(it.body, it.kind)
+                                            } ?: contact.about,
+                                            outgoing = last?.outgoing == true && last.isDeleted.not(),
+                                            status = last?.status ?: "SENT",
+                                            unread = last?.let { !it.outgoing && !it.isDeleted } == true,
+                                            pinned = contact.isPinned,
+                                            avatar = { mod -> Box(mod) { ContactAvatar(contact, 132.px) } },
+                                            onClick = { onOpenChat(contact) },
+                                            onLongClick = { selectedContact = contact }
+                                        )
+                                    }
                                 }
                             }
                         }
+                        HomeTab.UPDATES -> PlaceholderTab("Updates", "Create and manage local status previews.", Icons.Default.Update, onNotify)
+                        HomeTab.COMMUNITIES -> PlaceholderTab("Communities", "Your community spaces will appear here.", Icons.Default.Group, onNotify)
+                        HomeTab.CALLS -> PlaceholderTab("Calls", "Call history is a local visual record.", Icons.Default.Call, onNotify)
+                    }
+
+                    if (tab == HomeTab.CHATS && !showArchived) {
+                        WaNewChatFab(
+                            onClick = onNewContact,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 46.px, bottom = 46.px)
+                        )
                     }
                 }
-                HomeTab.UPDATES -> PlaceholderTab("Updates", "Create and manage local status previews.", Icons.Default.Update, onNotify)
-                HomeTab.COMMUNITIES -> PlaceholderTab("Communities", "Your community spaces will appear here.", Icons.Default.Group, onNotify)
-                HomeTab.CALLS -> PlaceholderTab("Calls", "Call history is a local visual record.", Icons.Default.Call, onNotify)
-            }
 
-            if (tab == HomeTab.CHATS && !showArchived) {
-                androidx.compose.material3.FloatingActionButton(
-                    onClick = onNewContact,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp),
-                    containerColor = AppAccent,
-                    contentColor = Color.White,
-                    shape = RoundedCornerShape(17.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "New chat")
-                }
-            }
-        }
-
-        Divider(color = if (ThemeState.isDark) Color(0xFF26343B) else Color(0xFFE2E7EA))
-        Row(
-            Modifier.fillMaxWidth().height(76.dp).background(AppSurface2),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HomeTab.values().forEach { item ->
-                val icon = when (item) {
-                    HomeTab.CHATS -> Icons.Default.Chat
-                    HomeTab.UPDATES -> Icons.Default.Update
-                    HomeTab.COMMUNITIES -> Icons.Default.Group
-                    HomeTab.CALLS -> Icons.Default.Call
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(78.dp).clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = { tab = item; showArchived = false })
-                ) {
-                    Box(
-                        Modifier.clip(CircleShape).background(if (tab == item && !showArchived) AppAccent.copy(alpha = 0.15f) else Color.Transparent)
-                            .padding(horizontal = 18.dp, vertical = 5.dp)
-                    ) {
-                        Icon(icon, null, tint = if (tab == item && !showArchived) AppAccent else AppText, modifier = Modifier.size(23.dp))
-                    }
-                    Text(item.label, color = if (tab == item && !showArchived) AppText else AppMuted, fontSize = 11.sp, fontWeight = if (tab == item && !showArchived) FontWeight.SemiBold else FontWeight.Normal)
-                }
+                WaBottomNav(
+                    selectedIndex = if (showArchived) -1 else tab.ordinal,
+                    chatsBadge = unreadChats,
+                    onSelect = { index -> tab = HomeTab.values()[index]; showArchived = false }
+                )
             }
         }
     }
@@ -582,84 +558,11 @@ private fun PlaceholderTab(title: String, description: String, icon: androidx.co
 }
 
 @Composable
-private fun ChatListRow(
-    contact: ContactEntity,
-    database: WhatsuppDatabase,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    var lastMessage by remember(contact.id) { mutableStateOf<MessageEntity?>(null) }
-    LaunchedEffect(contact.id) { lastMessage = database.messageDao().latestForContact(contact.id) }
-    val unread = lastMessage?.let { !it.outgoing && !it.isDeleted } == true
-    Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ContactAvatar(contact, 54.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    contact.name,
-                    color = AppText,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    lastMessage?.let { ChatFormatting.time(it.timestamp) } ?: ChatFormatting.time(contact.createdAt),
-                    color = if (unread) AppAccent else AppMuted,
-                    fontSize = 11.sp
-                )
-            }
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (lastMessage?.outgoing == true) {
-                    Text(
-                        when (lastMessage?.status) {
-                            "READ", "DELIVERED" -> "✓✓"
-                            else -> "✓"
-                        },
-                        color = if (lastMessage?.status == "READ") Color(0xFF53BDEB) else AppMuted,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.width(5.dp))
-                }
-                Text(
-                    lastMessage?.let {
-                        if (it.isDeleted) "This message was deleted"
-                        else ChatFormatting.preview(it.body, it.kind)
-                    } ?: contact.about,
-                    color = if (unread) AppText else AppMuted,
-                    fontSize = 13.sp,
-                    fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (unread) {
-                    Box(Modifier.padding(start = 8.dp).size(19.dp).clip(CircleShape).background(AppAccent), contentAlignment = Alignment.Center) {
-                        Text("1", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                } else if (contact.isPinned) {
-                    Icon(Icons.Default.PushPin, null, tint = AppMuted, modifier = Modifier.padding(start = 7.dp).size(13.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ContactAvatar(contact: ContactEntity, size: androidx.compose.ui.unit.Dp) {
     if (!contact.avatarUri.isNullOrBlank()) {
         AsyncImage(model = contact.avatarUri, contentDescription = "${contact.name} profile photo", modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF3B2920)), contentAlignment = Alignment.Center) {
-            Text(contact.name.trim().firstOrNull()?.uppercase() ?: "?", color = Color(0xFFE7B18F), fontSize = (size.value * 0.43f).sp, fontWeight = FontWeight.Medium)
-        }
+        WaDefaultAvatar(Modifier.size(size))
     }
 }
 
