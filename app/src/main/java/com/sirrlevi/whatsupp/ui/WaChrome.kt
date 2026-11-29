@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -280,7 +281,7 @@ internal fun WaDateChip(label: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun WaDoodleWallpaper(modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
-    Canvas(modifier.fillMaxSize().background(p.wallpaper)) {
+    Canvas(modifier.fillMaxSize().clipToBounds().background(p.wallpaper)) {
         val s = density / REFERENCE_DENSITY
         val cell = 230f * s
         val stroke = Stroke(width = 3.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
