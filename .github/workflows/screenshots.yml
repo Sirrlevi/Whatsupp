@@ -54,6 +54,22 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # The normal unit tests (everything except the render tests) so a UI branch is checked before it is merged.
+      - name: Run unit tests
+        id: unit
+        continue-on-error: true
+        run: gradle --stacktrace testDebugUnitTest
+
+      - name: Show unit test summary
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            grep -h -m1 "<testsuite " "$f" | sed -E 's/ (timestamp|hostname)="[^"]*"//g'
+          done
+          echo "unit-test step outcome: ${{ steps.unit.outcome }}"
+
       - name: Render the UI
         run: gradle --stacktrace -Pscreenshots=true testDebugUnitTest
 
@@ -106,3 +122,9 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
           retention-days: 3
+
+      - name: Fail the run if the unit tests failed
+        if: steps.unit.outcome == 'failure'
+        run: |
+          echo "Unit tests failed - see the 'Run unit tests' step."
+          exit 1

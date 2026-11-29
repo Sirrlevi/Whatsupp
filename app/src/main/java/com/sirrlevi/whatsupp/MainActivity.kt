@@ -98,7 +98,20 @@ import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.ui.ChatFormatting
+import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.PrankFrame
+import com.sirrlevi.whatsupp.ui.WaChatScaffold
+import com.sirrlevi.whatsupp.ui.WaDensityRoot
+import com.sirrlevi.whatsupp.ui.WaDoodleWallpaper
+import com.sirrlevi.whatsupp.ui.WaInputBar
+import com.sirrlevi.whatsupp.ui.WaMessageList
+import com.sirrlevi.whatsupp.ui.WaPalettes
+import com.sirrlevi.whatsupp.ui.WaQuote
+import com.sirrlevi.whatsupp.ui.WaReplyPreview
+import com.sirrlevi.whatsupp.ui.WaScrollFab
+import com.sirrlevi.whatsupp.ui.WaTopBar
+import com.sirrlevi.whatsupp.ui.buildChatItems
+import com.sirrlevi.whatsupp.ui.px
 import com.sirrlevi.whatsupp.update.UpdateController
 import com.sirrlevi.whatsupp.update.UpdateDialog
 import com.sirrlevi.whatsupp.update.UpdateUiState
@@ -168,6 +181,9 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 window.statusBarColor = AppBg.toArgb()
                 window.navigationBarColor = AppBg.toArgb()
+                val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !ThemeState.isDark
+                controller.isAppearanceLightNavigationBars = !ThemeState.isDark
             }
             MaterialTheme(colorScheme = scheme) {
                 WhatsuppApp(database)
@@ -226,10 +242,12 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
     }
 
     Scaffold(
-        containerColor = AppBg,
+        containerColor = if (route == "chat") (if (ThemeState.isDark) WaPalettes.Dark else WaPalettes.Light).topBar else AppBg,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        // On Android 15+ the window is edge-to-edge: the Scaffold padding covers the system bars and imePadding
+        // lifts the message box above the keyboard (only the part not already covered by the navigation bar).
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
           PrankFrame(isDark = ThemeState.isDark) {
             when {
                 activeContact != null && route == "chat" -> ChatScreen(
@@ -738,8 +756,10 @@ private fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    val chatItems = remember(messages, contact.name) { buildChatItems(messages, contact.name) }
+    val showJumpToLatest by remember { derivedStateOf { chatItems.isNotEmpty() && listState.canScrollForward } }
+    LaunchedEffect(chatItems.size) {
+        if (chatItems.isNotEmpty()) listState.animateScrollToItem(chatItems.lastIndex)
     }
 
     val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -771,184 +791,170 @@ private fun ChatScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(AppBg)) {
-        Row(Modifier.fillMaxWidth().height(60.dp).background(AppSurface2).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onProfile).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ContactAvatar(contact, 40.dp)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(contact.name, color = AppText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(contact.about.ifBlank { "Available" }, color = AppMuted, fontSize = 11.sp)
-                }
-            }
-            IconButton(onClick = { onNotify("Voice calls are not connected in Whatsupp.") }) { Icon(Icons.Default.Videocam, null, tint = AppText) }
-            IconButton(onClick = { onNotify("Calls are local only. No call was placed.") }) { Icon(Icons.Default.Call, null, tint = AppText) }
-            Box {
-                IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Default.MoreVert, null, tint = AppText) }
-                androidx.compose.material3.DropdownMenu(
-                    expanded = showChatMenu,
-                    onDismissRequest = { showChatMenu = false }
-                ) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Wallpaper") },
-                        leadingIcon = { Icon(Icons.Default.Wallpaper, null) },
-                        onClick = {
-                            showChatMenu = false
-                            wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                    )
+    val waPalette = if (ThemeState.isDark) WaPalettes.Dark else WaPalettes.Light
+    CompositionLocalProvider(LocalWaPalette provides waPalette) {
+        WaDensityRoot {
+            WaChatScaffold(
+                topInset = Modifier,
+                bottomInset = Modifier,
+                wallpaper = {
                     if (!wallpaperUri.isNullOrBlank()) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Remove wallpaper") },
-                            leadingIcon = { Icon(Icons.Default.Delete, null) },
-                            onClick = {
-                                showChatMenu = false
-                                wallpaperUri = WallpaperState.defaultUri
-                                wallpaperPreferences.edit().remove("wallpaper_${contact.id}").apply()
-                                onNotify("Default chat wallpaper restored")
+                        AsyncImage(
+                            model = wallpaperUri,
+                            contentDescription = "Chat wallpaper",
+                            modifier = Modifier.matchParentSize(),
+                            contentScale = ContentScale.Crop,
+                            alpha = if (ThemeState.isDark) 0.42f else 0.56f
+                        )
+                        Box(
+                            Modifier.matchParentSize().background(
+                                if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
+                            )
+                        )
+                    } else {
+                        WaDoodleWallpaper(Modifier.matchParentSize())
+                    }
+                },
+                topBar = {
+                    WaTopBar(
+                        name = contact.name,
+                        subtitle = contact.about.takeIf { it.isNotBlank() && it != "Available" },
+                        onBack = onBack,
+                        onProfile = onProfile,
+                        onVideo = { onNotify("Video calls are not connected in Whatsupp. No call was placed.") },
+                        onCall = { onNotify("Calls are local only. No call was placed.") },
+                        onMore = { showChatMenu = true },
+                        avatar = { mod -> Box(mod) { ContactAvatar(contact, 99.px) } },
+                        menu = {
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = showChatMenu,
+                                onDismissRequest = { showChatMenu = false }
+                            ) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Wallpaper") },
+                                    leadingIcon = { Icon(Icons.Default.Wallpaper, null) },
+                                    onClick = {
+                                        showChatMenu = false
+                                        wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }
+                                )
+                                if (!wallpaperUri.isNullOrBlank()) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Remove wallpaper") },
+                                        leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                        onClick = {
+                                            showChatMenu = false
+                                            wallpaperUri = WallpaperState.defaultUri
+                                            wallpaperPreferences.edit().remove("wallpaper_${contact.id}").apply()
+                                            onNotify("Default chat wallpaper restored")
+                                        }
+                                    )
+                                }
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Search in chat") },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    onClick = { showChatMenu = false; showSearchMessages = true }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Save chat image") },
+                                    leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
+                                    onClick = {
+                                        showChatMenu = false
+                                        exportLauncher.launch("Whatsupp-${contact.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}-chat.png")
+                                    }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Contact info") },
+                                    leadingIcon = { Icon(Icons.Default.Info, null) },
+                                    onClick = { showChatMenu = false; onProfile() }
+                                )
+                            }
+                        }
+                    )
+                },
+                list = { listModifier ->
+                    if (chatItems.isEmpty()) {
+                        Column(
+                            listModifier.padding(24.px),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("No messages yet", color = waPalette.text)
+                            Text("Add messages to build this conversation.", color = waPalette.secondary, fontSize = 12.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = { editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = waPalette.green, contentColor = waPalette.onGreen)
+                            ) { Text("Create first message") }
+                        }
+                    } else {
+                        WaMessageList(
+                            items = chatItems,
+                            state = listState,
+                            onLongClick = { id -> selectedMessage = messages.firstOrNull { it.id == id } },
+                            modifier = listModifier
+                        )
+                    }
+                },
+                inputBar = {
+                    Column {
+                        replyTarget?.let { target ->
+                            WaReplyPreview(
+                                quote = WaQuote(
+                                    title = if (target.outgoing) "You" else contact.name,
+                                    fromMe = target.outgoing,
+                                    text = ChatFormatting.quotePreview(target.body, target.kind),
+                                    kind = target.kind,
+                                    thumbnailUri = if (target.kind == "IMAGE") target.attachmentUri else null
+                                ),
+                                onClose = { replyTarget = null }
+                            )
+                        }
+                        WaInputBar(
+                            value = composer,
+                            onValueChange = { composer = it },
+                            onEmoji = { showEmojiPicker = true },
+                            onAttach = { showAttachMenu = true },
+                            onCamera = {
+                                attachLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            },
+                            onAction = {
+                                if (composer.isNotBlank()) {
+                                    scope.launch {
+                                        database.messageDao().insert(MessageEntity(
+                                            id = UUID.randomUUID().toString(), contactId = contact.id,
+                                            body = composer.trim(), outgoing = true,
+                                            timestamp = System.currentTimeMillis(), status = "READ",
+                                            replyToId = replyTarget?.id
+                                        ))
+                                        composer = ""
+                                        replyTarget = null
+                                    }
+                                } else {
+                                    audioLauncher.launch(arrayOf("audio/*"))
+                                }
+                            },
+                            attachMenu = {
+                                androidx.compose.material3.DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }) {
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Photo or video") }, onClick = { showAttachMenu = false; attachLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, leadingIcon = { Icon(Icons.Default.Image, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Create message with details") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add contact-side reply") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = false; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Contacts, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add multiple messages") }, onClick = { showAttachMenu = false; showBatchEditor = true }, leadingIcon = { Icon(Icons.Default.Chat, null) })
+                                }
                             }
                         )
                     }
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Search in chat") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        onClick = { showChatMenu = false; showSearchMessages = true }
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Save chat image") },
-                        leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
-                        onClick = {
-                            showChatMenu = false
-                            exportLauncher.launch("Whatsupp-${contact.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}-chat.png")
-                        }
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Contact info") },
-                        leadingIcon = { Icon(Icons.Default.Info, null) },
-                        onClick = { showChatMenu = false; onProfile() }
-                    )
-                }
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (!wallpaperUri.isNullOrBlank()) {
-                AsyncImage(
-                    model = wallpaperUri,
-                    contentDescription = "Chat wallpaper",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alpha = if (ThemeState.isDark) 0.42f else 0.56f
-                )
-                Box(
-                    Modifier.fillMaxSize().background(
-                        if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
-                    )
-                )
-            } else {
-                Box(
-                    Modifier.fillMaxSize().background(AppBg).drawBehind {
-                        val line = if (ThemeState.isDark) Color(0xFF26343B) else Color(0xFFDCE2E5)
-                        val stepX = 116.dp.toPx()
-                        val stepY = 138.dp.toPx()
-                        val radius = 13.dp.toPx()
-                        var x = 28.dp.toPx()
-                        while (x < size.width) {
-                            var y = 30.dp.toPx()
-                            while (y < size.height) {
-                                drawCircle(line, radius = radius, center = Offset(x, y), style = Stroke(width = 1.dp.toPx()))
-                                drawLine(line, Offset(x - radius, y + radius), Offset(x + radius, y + radius * 1.7f), strokeWidth = 1.dp.toPx())
-                                drawLine(line, Offset(x + radius * 1.5f, y - radius), Offset(x + radius * 2.3f, y - radius * 0.3f), strokeWidth = 1.dp.toPx())
-                                y += stepY
-                            }
-                            x += stepX
-                        }
-                    }
-                )
-            }
-            if (messages.isEmpty()) {
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("No messages yet", color = AppText)
-                    Text("Add messages to build this conversation.", color = AppMuted, fontSize = 12.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true }, colors = ButtonDefaults.buttonColors(containerColor = AppAccent)) { Text("Create first message") }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    itemsIndexed(messages, key = { _, item -> item.id }) { index, message ->
-                        val dateLabel = ChatFormatting.dateLabel(message.timestamp)
-                        if (index == 0 || ChatFormatting.dateLabel(messages[index - 1].timestamp) != dateLabel) {
-                            DateSeparator(dateLabel)
-                        }
-                        MessageBubble(
-                            message = message,
-                            reply = messages.firstOrNull { it.id == message.replyToId },
-                            onLongClick = { selectedMessage = message }
+                },
+                overlay = {
+                    if (showJumpToLatest) {
+                        WaScrollFab(
+                            unread = 0,
+                            onClick = { scope.launch { listState.animateScrollToItem(chatItems.lastIndex) } },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 33.25f.px, bottom = 51.75f.px)
                         )
-                    }
-                }
-            }
-        }
-        if (replyTarget != null) {
-            Row(Modifier.fillMaxWidth().background(AppSurface2).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Replying to ${if (replyTarget!!.outgoing) "You" else contact.name}", color = AppAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(ChatFormatting.preview(replyTarget!!.body, replyTarget!!.kind), color = AppMuted, fontSize = 12.sp, maxLines = 1)
-                }
-                IconButton(onClick = { replyTarget = null }) { Icon(Icons.Default.Close, null, tint = AppMuted) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().background(AppBg).padding(horizontal = 7.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { showEmojiPicker = true }) { Icon(Icons.Default.EmojiEmotions, null, tint = AppMuted) }
-            OutlinedTextField(
-                value = composer,
-                onValueChange = { composer = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message", color = AppMuted) },
-                shape = RoundedCornerShape(26.dp),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                trailingIcon = {
-                    Box {
-                        IconButton(onClick = { showAttachMenu = true }) { Icon(Icons.Default.AttachFile, null, tint = AppMuted) }
-                        androidx.compose.material3.DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Photo or video") }, onClick = { showAttachMenu = false; attachLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, leadingIcon = { Icon(Icons.Default.Image, null) })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Create message with details") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Add contact-side reply") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = false; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Contacts, null) })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Add multiple messages") }, onClick = { showAttachMenu = false; showBatchEditor = true }, leadingIcon = { Icon(Icons.Default.Chat, null) })
-                        }
                     }
                 }
             )
-            Spacer(Modifier.width(5.dp))
-            IconButton(
-                onClick = {
-                    if (composer.isNotBlank()) {
-                        scope.launch {
-                            database.messageDao().insert(MessageEntity(
-                                id = UUID.randomUUID().toString(), contactId = contact.id,
-                                body = composer.trim(), outgoing = true,
-                                timestamp = System.currentTimeMillis(), status = "READ",
-                                replyToId = replyTarget?.id
-                            ))
-                            composer = ""
-                            replyTarget = null
-                        }
-                    } else {
-                        audioLauncher.launch(arrayOf("audio/*"))
-                    }
-                },
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(AppAccent)
-            ) { Icon(if (composer.isBlank()) Icons.Default.Mic else Icons.AutoMirrored.Filled.Send, null, tint = Color.White) }
         }
     }
 
@@ -1010,72 +1016,6 @@ private fun ChatScreen(
     }
     if (showSearchMessages) {
         SearchMessagesDialog(messages = messages, contactName = contact.name, onDismiss = { showSearchMessages = false })
-    }
-}
-
-@Composable
-private fun MessageBubble(message: MessageEntity, reply: MessageEntity?, onLongClick: () -> Unit) {
-    if (message.isDeleted) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
-        Column(Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(15.dp)).background(if (message.outgoing) OutgoingBubble else IncomingBubble)
-            .combinedClickable(onClick = {}, onLongClick = onLongClick).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            if (reply != null) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x33333333)).padding(8.dp)) {
-                    Text(if (reply.outgoing) "You" else "Reply", color = Color(0xFF9FD6C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(ChatFormatting.preview(reply.body, reply.kind), color = Color(0xFFCAD6D7), fontSize = 12.sp, maxLines = 2)
-                }
-                Spacer(Modifier.height(5.dp))
-            }
-            if (!message.attachmentUri.isNullOrBlank()) {
-                when (message.kind) {
-                    "IMAGE" -> AsyncImage(model = message.attachmentUri, contentDescription = "Photo attachment", modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
-                    "VIDEO" -> AttachmentPreview(Icons.Default.Videocam, "Video attachment")
-                    "AUDIO" -> AttachmentPreview(Icons.Default.Mic, "Voice message")
-                    else -> AttachmentPreview(Icons.Default.AttachFile, "Document attachment")
-                }
-                if (message.body.isNotBlank()) Spacer(Modifier.height(5.dp))
-            }
-            if (message.body.isNotBlank()) Text(message.body, color = AppText, fontSize = 15.sp, lineHeight = 20.sp)
-            if (message.body.isBlank() && message.attachmentUri.isNullOrBlank()) Text("[empty message]", color = AppMuted, fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                if (message.edited) Text("edited  ", color = AppMuted, fontSize = 9.sp)
-                Text(ChatFormatting.time(message.timestamp), color = Color(0xFFAFBFC2), fontSize = 9.sp)
-                if (message.outgoing) {
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        when (message.status) {
-                            "READ", "DELIVERED" -> "✓✓"
-                            else -> "✓"
-                        },
-                        color = if (message.status == "READ") Color(0xFF53BDEB) else AppMuted,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-            val reactionList = ChatFormatting.reactions(message.reactions)
-            if (reactionList.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    reactionList.forEach { emoji -> Text(emoji, modifier = Modifier.clip(CircleShape).background(Color(0x44242F35)).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 13.sp) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DateSeparator(label: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
-        Text(label, color = Color(0xFFC3D3D3), fontSize = 10.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF23343B)).padding(horizontal = 10.dp, vertical = 5.dp))
-    }
-}
-
-@Composable
-private fun AttachmentPreview(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color(0x33202C33)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = AppAccent, modifier = Modifier.size(25.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(label, color = AppText, fontSize = 13.sp)
     }
 }
 

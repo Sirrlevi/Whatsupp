@@ -15,6 +15,18 @@ object ChatFormatting {
 
     fun time(timestamp: Long): String = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestamp))
 
+    /** Time under a chat bubble: always "6:42 PM" with upper-case AM/PM, whatever the phone language is. */
+    fun bubbleTime(timestamp: Long): String = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(timestamp))
+
+    /** Text of the grey reply block above a bubble: the message itself, or a label for photos, videos and files. */
+    fun quotePreview(body: String, kind: String): String = when (kind) {
+        "IMAGE" -> body.ifBlank { "Photo" }
+        "VIDEO" -> body.ifBlank { "Video" }
+        "AUDIO" -> "Voice message"
+        "FILE" -> body.ifBlank { "Document" }
+        else -> body.trim().ifBlank { "Message" }
+    }
+
     fun dateLabel(timestamp: Long): String = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(timestamp))
 
     fun dateTimeForEditor(timestamp: Long): String =
