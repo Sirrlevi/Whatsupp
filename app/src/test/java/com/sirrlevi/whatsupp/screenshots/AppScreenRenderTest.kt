@@ -1,0 +1,138 @@
+package com.sirrlevi.whatsupp.screenshots
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.sirrlevi.whatsupp.ChatScreen
+import com.sirrlevi.whatsupp.data.ContactEntity
+import com.sirrlevi.whatsupp.data.MessageEntity
+import com.sirrlevi.whatsupp.data.WhatsuppDatabase
+import com.sirrlevi.whatsupp.ui.PrankFrame
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.Calendar
+
+/**
+ * Draws the real ChatScreen of the app (real Room database in memory, real PrankFrame banners and watermark) at the
+ * reference phone size, to see the whole screen the way the app composes it. Only runs in the screenshots workflow.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w270dp-h602dp-640dpi")
+class AppScreenRenderTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var database: WhatsuppDatabase? = null
+
+    @After
+    fun tearDown() {
+        database?.close()
+    }
+
+    private fun enableDrawing(v: View) {
+        if (v.javaClass.name.startsWith("androidx.compose.ui.platform.AndroidComposeView")) {
+            try {
+                v.javaClass.methods.firstOrNull { it.name == "setDrawingEnabled" && it.parameterTypes.size == 1 }?.invoke(v, true)
+            } catch (e: Throwable) {
+                println("DRAWING failed $e")
+            }
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) enableDrawing(v.getChildAt(i))
+    }
+
+    private fun today(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun yesterday(hour: Int, minute: Int): Long = today(hour, minute) - 24L * 60 * 60 * 1000
+
+    @Test
+    fun realChatScreenDark() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, WhatsuppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .build()
+        database = db
+        val contact = ContactEntity(id = "c1", name = "Sam Taylor")
+        val longText = "I was thinking we could try the new place near the station. They have a nice rooftop and the food " +
+            "is supposed to be really good, but we should book a table first."
+        runBlocking {
+            db.contactDao().upsert(contact)
+            val list = listOf(
+                MessageEntity("m1", "c1", "Hey, are you free this evening?", outgoing = false, timestamp = yesterday(21, 5)),
+                MessageEntity("m2", "c1", "Yes, after seven works for me", outgoing = true, timestamp = today(18, 42), status = "READ"),
+                MessageEntity("m3", "c1", "Where should we meet?", outgoing = true, timestamp = today(18, 42), status = "DELIVERED"),
+                MessageEntity("m4", "c1", longText, outgoing = false, timestamp = today(18, 44)),
+                MessageEntity("m5", "c1", "Sounds perfect, I will call them now", outgoing = true, timestamp = today(18, 45), replyToId = "m4"),
+                MessageEntity("m6", "c1", "Great, see you there", outgoing = false, timestamp = today(18, 46), reactions = "👍"),
+                MessageEntity("m7", "c1", "Ok", outgoing = true, timestamp = today(18, 47), status = "SENT"),
+                MessageEntity("m8", "c1", "Running ten minutes late, sorry about that. Start without me if you are hungry",
+                    outgoing = true, timestamp = today(18, 58), edited = true)
+            )
+            list.forEach { db.messageDao().insert(it) }
+        }
+
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            // The reference phone is 2.75 px per dp; the test window is 4.0, so pin the density like the phone.
+            CompositionLocalProvider(LocalDensity provides Density(2.75f, 1f)) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0B1014)).padding(top = (87f / 2.75f).dp)) {
+                    PrankFrame(isDark = true) {
+                        ChatScreen(contact = contact, database = db, onBack = {}, onProfile = {}, onNotify = {})
+                    }
+                }
+            }
+        }
+        repeat(60) {
+            rule.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        rule.mainClock.advanceTimeBy(600)
+
+        val decor = rule.activity.window.decorView
+        if (decor.width != WIDTH || decor.height != HEIGHT) {
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(HEIGHT, View.MeasureSpec.EXACTLY)
+            )
+            decor.layout(0, 0, WIDTH, HEIGHT)
+        }
+        enableDrawing(decor)
+        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(bitmap))
+        val dir = File(System.getProperty("user.dir"), "build/ui-renders").apply { mkdirs() }
+        File(dir, "app_chat_dark.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        println("RENDERED app_chat_dark ${bitmap.width}x${bitmap.height}")
+    }
+
+    private companion object {
+        const val WIDTH = 1080
+        const val HEIGHT = 2408
+    }
+}

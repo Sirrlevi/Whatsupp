@@ -10,7 +10,11 @@ private const val GAP_NEW_RUN = 27.5f
  * Turns the stored messages of one chat into list rows: a date chip whenever the day changes, then the bubbles.
  * Deleted messages are skipped. The tail is drawn only on the first bubble of a run from the same sender.
  */
-internal fun buildChatItems(messages: List<MessageEntity>, contactName: String): List<WaChatItem> {
+internal fun buildChatItems(
+    messages: List<MessageEntity>,
+    contactName: String,
+    now: Long = System.currentTimeMillis()
+): List<WaChatItem> {
     val byId = messages.associateBy { it.id }
     val items = ArrayList<WaChatItem>(messages.size + 4)
     var previous: MessageEntity? = null
@@ -19,7 +23,7 @@ internal fun buildChatItems(messages: List<MessageEntity>, contactName: String):
         if (message.isDeleted) continue
         val day = ChatFormatting.dateLabel(message.timestamp)
         val newDay = day != previousDay
-        if (newDay) items.add(WaChatItem.Day(day))
+        if (newDay) items.add(WaChatItem.Day(ChatFormatting.dayChip(message.timestamp, now)))
         val sameRun = !newDay && previous != null && previous.outgoing == message.outgoing
         val quoted = message.replyToId?.let { byId[it] }
         items.add(

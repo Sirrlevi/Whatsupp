@@ -1,6 +1,7 @@
 package com.sirrlevi.whatsupp.ui
 
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -28,6 +29,23 @@ object ChatFormatting {
     }
 
     fun dateLabel(timestamp: Long): String = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(timestamp))
+
+    /** Label of the date chip above a day of messages: "Today", "Yesterday", or the full date. */
+    fun dayChip(timestamp: Long, now: Long = System.currentTimeMillis()): String {
+        fun startOfDay(t: Long): Long = Calendar.getInstance().apply {
+            timeInMillis = t
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val days = Math.round((startOfDay(now) - startOfDay(timestamp)) / 86_400_000.0)
+        return when (days) {
+            0L -> "Today"
+            1L -> "Yesterday"
+            else -> dateLabel(timestamp)
+        }
+    }
 
     fun dateTimeForEditor(timestamp: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(timestamp))

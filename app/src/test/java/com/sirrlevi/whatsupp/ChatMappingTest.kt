@@ -87,4 +87,18 @@ class ChatMappingTest {
         assertEquals("Voice message", ChatFormatting.quotePreview("", "AUDIO"))
         assertEquals("Document", ChatFormatting.quotePreview("", "FILE"))
     }
+
+    @Test fun dayChipSaysTodayAndYesterday() {
+        val now = at(20, 15, 0)
+        assertEquals("Today", ChatFormatting.dayChip(at(20, 0, 5), now))
+        assertEquals("Today", ChatFormatting.dayChip(at(20, 23, 59), now))
+        assertEquals("Yesterday", ChatFormatting.dayChip(at(19, 23, 59), now))
+        assertEquals(ChatFormatting.dateLabel(at(17, 12, 0)), ChatFormatting.dayChip(at(17, 12, 0), now))
+    }
+
+    @Test fun chipsUseRelativeLabels() {
+        val now = at(20, 15, 0)
+        val items = buildChatItems(listOf(msg("a", false, at(19, 9, 0)), msg("b", true, at(20, 9, 0))), "Sam", now)
+        assertEquals(listOf("Yesterday", "Today"), items.filterIsInstance<WaChatItem.Day>().map { it.label })
+    }
 }

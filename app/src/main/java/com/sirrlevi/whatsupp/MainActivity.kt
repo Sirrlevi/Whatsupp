@@ -702,7 +702,7 @@ private fun ContactsScreen(
 }
 
 @Composable
-private fun ChatScreen(
+internal fun ChatScreen(
     contact: ContactEntity, database: WhatsuppDatabase, onBack: () -> Unit,
     onProfile: () -> Unit, onNotify: (String) -> Unit
 ) {
