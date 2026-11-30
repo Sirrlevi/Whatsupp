@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,11 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 
 internal const val HOME_NAV_HEIGHT = 197f
-private const val ROW_HEIGHT = 209f
+private const val ROW_HEIGHT = 208.75f
 
 /** A tap target centred on [cx] (reference x) in a bar that is [TOP_BAR_HEIGHT] high. */
 @Composable
-private fun HomeBarButton(cx: Float, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun HomeBarButton(cx: Float, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .offset(x = (cx - 60f).px)
@@ -432,10 +433,11 @@ internal fun WaBottomNav(
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 0.px, y = (-9).px)
+                                    .offset(x = (-12).px, y = 2.px)
                                     .height(39.px)
+                                    .defaultMinSize(minWidth = 39.px)
                                     .background(p.green, RoundedCornerShape(20.px))
-                                    .padding(horizontal = 14.px),
+                                    .padding(horizontal = 10.px),
                                 contentAlignment = Alignment.Center
                             ) {
                                 BasicText(if (chatsBadge > 99) "99+" else chatsBadge.toString(), style = WaText.navBadge.copy(color = p.onGreen), maxLines = 1)

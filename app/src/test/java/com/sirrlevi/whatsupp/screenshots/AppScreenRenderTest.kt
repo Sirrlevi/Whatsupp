@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.sirrlevi.whatsupp.ContactInfoScreen
 import com.sirrlevi.whatsupp.HomeScreen
 import kotlinx.coroutines.flow.first
 import androidx.room.Room
@@ -139,6 +140,19 @@ class AppScreenRenderTest {
             .setQueryExecutor { it.run() }
             .setTransactionExecutor { it.run() }
             .build().also { database = it }
+    }
+
+    @Test
+    fun realContactInfoDark() {
+        val db = newDatabase()
+        val contact = ContactEntity(id = "p1", name = "Sam Taylor", phone = "+1 555 010 4477")
+        runBlocking {
+            db.contactDao().upsert(contact)
+            db.messageDao().insert(MessageEntity("p-m1", "p1", "Hello", outgoing = false, timestamp = today(10, 0)))
+        }
+        renderScreen("app_contact_info_dark") {
+            ContactInfoScreen(contact = contact, database = db, onBack = {}, onEdit = {}, onNotify = {})
+        }
     }
 
     @Test

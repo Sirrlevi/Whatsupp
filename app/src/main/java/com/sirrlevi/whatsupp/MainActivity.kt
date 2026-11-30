@@ -100,6 +100,27 @@ import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.PrankFrame
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.SwitchDefaults
+import com.sirrlevi.whatsupp.ui.HomeBarButton
+import com.sirrlevi.whatsupp.ui.TOP_BAR_HEIGHT
+import com.sirrlevi.whatsupp.ui.WaInfoRow
+import com.sirrlevi.whatsupp.ui.WaMediaHeading
+import com.sirrlevi.whatsupp.ui.WaMediaStrip
+import com.sirrlevi.whatsupp.ui.WaProfileAction
+import com.sirrlevi.whatsupp.ui.WaProfileTop
+import com.sirrlevi.whatsupp.ui.WaRupeeIcon
 import com.sirrlevi.whatsupp.ui.WaArchivedRow
 import com.sirrlevi.whatsupp.ui.WaBottomNav
 import com.sirrlevi.whatsupp.ui.WaChatRow
@@ -1265,7 +1286,7 @@ private fun ContactEditorDialog(existing: ContactEntity?, onDismiss: () -> Unit,
 }
 
 @Composable
-private fun ContactInfoScreen(
+internal fun ContactInfoScreen(
     contact: ContactEntity, database: WhatsuppDatabase, onBack: () -> Unit,
     onEdit: () -> Unit, onNotify: (String) -> Unit
 ) {
@@ -1279,63 +1300,155 @@ private fun ContactInfoScreen(
     var disappearing by remember(contact.id) { mutableStateOf(contact.disappearingMessages) }
     var pinned by remember(contact.id) { mutableStateOf(contact.isPinned) }
     var showSearch by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(AppBg)) {
-        Row(Modifier.fillMaxWidth().height(56.dp).background(AppBg).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, null) }
-            IconButton(onClick = { onNotify("Contact details are stored locally.") }) { Icon(Icons.Default.MoreVert, null) }
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!contact.avatarUri.isNullOrBlank()) AsyncImage(model = contact.avatarUri, contentDescription = "${contact.name} profile photo", modifier = Modifier.size(176.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    else Box(Modifier.size(176.dp).clip(CircleShape).background(Color(0xFF3B2920)), contentAlignment = Alignment.Center) {
-                        Text(contact.name.firstOrNull()?.uppercase() ?: "?", color = Color(0xFFE7B18F), fontSize = 70.sp)
+    val waPalette = if (ThemeState.isDark) WaPalettes.Dark else WaPalettes.Light
+    var showInfoMenu by remember { mutableStateOf(false) }
+    fun saveContact(change: (ContactEntity) -> ContactEntity) {
+        scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(change(it)) } }
+    }
+    CompositionLocalProvider(LocalWaPalette provides waPalette) {
+        WaDensityRoot {
+            Box(Modifier.fillMaxSize().background(waPalette.topBar)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    WaProfileTop(
+                        name = contact.name,
+                        phone = contact.phone,
+                        about = contact.about,
+                        avatar = { mod ->
+                            Box(mod) {
+                                if (!contact.avatarUri.isNullOrBlank()) {
+                                    AsyncImage(model = contact.avatarUri, contentDescription = "${contact.name} profile photo", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    WaDefaultAvatar(Modifier.fillMaxSize())
+                                }
+                            }
+                        },
+                        actions = listOf(
+                            WaProfileAction("Voice", { onNotify("Voice calls are not connected. No call was placed.") }) {
+                                Icon(Icons.Outlined.Call, null, tint = waPalette.icon, modifier = Modifier.size(70.px))
+                            },
+                            WaProfileAction("Video", { onNotify("Video calls are not connected. No call was placed.") }) {
+                                Icon(Icons.Outlined.Videocam, null, tint = waPalette.icon, modifier = Modifier.size(76.px))
+                            },
+                            WaProfileAction("Pay", { onNotify("Payments are not available in this offline conversation editor.") }) {
+                                WaRupeeIcon(waPalette.green)
+                            },
+                            WaProfileAction("Search", { showSearch = true }) {
+                                Icon(Icons.Outlined.Search, null, tint = waPalette.icon, modifier = Modifier.size(67.px))
+                            }
+                        )
+                    )
+                    WaMediaHeading(count = attachments.size, onClick = { onNotify("${attachments.size} attachments in this chat") })
+                    if (mediaVisible && media.isNotEmpty()) {
+                        WaMediaStrip(media.mapNotNull { it.attachmentUri })
+                        Spacer(Modifier.height(49.px))
+                    } else {
+                        Spacer(Modifier.height(24.px))
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Text(contact.name, color = AppText, fontSize = 28.sp, fontWeight = FontWeight.Normal)
-                    Text(contact.phone, color = AppMuted, fontSize = 16.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(contact.about, color = AppMuted, fontSize = 14.sp)
-                    Spacer(Modifier.height(22.dp))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ProfileAction(Icons.Default.Call, "Voice") { onNotify("Voice calls are not connected.") }
-                        ProfileAction(Icons.Default.Videocam, "Video") { onNotify("Video calls are not connected.") }
-                        ProfileAction(Icons.Default.AttachMoney, "Pay") { onNotify("Payments are not available in this offline conversation editor.") }
-                        ProfileAction(Icons.Default.Search, "Search") { showSearch = true }
+                    WaInfoRow(
+                        title = "Manage storage",
+                        subtitle = "${attachments.size} attachments · ${messages.size} messages saved locally",
+                        onClick = { onNotify("${messages.size} messages · ${attachments.size} attachments stored on this device") }
+                    ) { Icon(Icons.Outlined.Folder, null, tint = waPalette.muted, modifier = Modifier.size(72.px)) }
+                    WaInfoRow(
+                        title = "Notifications",
+                        subtitle = if (notifications) null else "Muted",
+                        onClick = {
+                            notifications = !notifications
+                            saveContact { it.copy(notificationsEnabled = notifications) }
+                            onNotify(if (notifications) "Notifications on" else "Notifications muted")
+                        }
+                    ) { Icon(Icons.Outlined.Notifications, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Media visibility",
+                        subtitle = if (mediaVisible) null else "Hidden",
+                        onClick = {
+                            mediaVisible = !mediaVisible
+                            saveContact { it.copy(mediaVisibility = mediaVisible) }
+                            onNotify(if (mediaVisible) "Shared photos are shown" else "Shared photos are hidden")
+                        }
+                    ) { Icon(Icons.Outlined.Image, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Encryption",
+                        subtitle = "Messages and calls stay on this device. Nothing is transmitted.",
+                        onClick = { onNotify("Whatsupp stores messages only in its local database.") }
+                    ) { Icon(Icons.Outlined.Lock, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Disappearing messages",
+                        subtitle = if (disappearing) "On" else "Off",
+                        onClick = {
+                            disappearing = !disappearing
+                            saveContact { it.copy(disappearingMessages = disappearing) }
+                        }
+                    ) { Icon(Icons.Outlined.Timer, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Chat lock",
+                        subtitle = "Local UI preference only",
+                        onClick = {
+                            chatLock = !chatLock
+                            saveContact { it.copy(chatLocked = chatLock) }
+                        },
+                        trailing = {
+                            Switch(
+                                checked = chatLock,
+                                onCheckedChange = { enabled -> chatLock = enabled; saveContact { it.copy(chatLocked = enabled) } },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = waPalette.green,
+                                    checkedThumbColor = waPalette.onGreen,
+                                    uncheckedTrackColor = Color.Transparent,
+                                    uncheckedThumbColor = waPalette.muted,
+                                    uncheckedBorderColor = waPalette.muted
+                                )
+                            )
+                        }
+                    ) { Icon(Icons.Outlined.Smartphone, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Chat wallpaper",
+                        subtitle = "Change the background for this conversation",
+                        onClick = { onNotify("Open the conversation menu and choose Wallpaper.") }
+                    ) { Icon(Icons.Outlined.Wallpaper, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(
+                        title = "Pin chat",
+                        subtitle = null,
+                        onClick = {
+                            pinned = !pinned
+                            saveContact { it.copy(isPinned = pinned) }
+                        },
+                        trailing = {
+                            Switch(
+                                checked = pinned,
+                                onCheckedChange = { enabled -> pinned = enabled; saveContact { it.copy(isPinned = enabled) } },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = waPalette.green,
+                                    checkedThumbColor = waPalette.onGreen,
+                                    uncheckedTrackColor = Color.Transparent,
+                                    uncheckedThumbColor = waPalette.muted,
+                                    uncheckedBorderColor = waPalette.muted
+                                )
+                            )
+                        }
+                    ) { Icon(Icons.Outlined.PushPin, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    WaInfoRow(title = "Edit contact", subtitle = null, onClick = onEdit) {
+                        Icon(Icons.Outlined.Edit, null, tint = waPalette.green, modifier = Modifier.size(66.px))
                     }
+                    Spacer(Modifier.height(120.px))
                 }
-            }
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Media, links, and docs", color = AppMuted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(attachments.size.toString(), color = AppMuted)
-                    Icon(Icons.Default.KeyboardArrowRight, null, tint = AppMuted)
-                }
-            }
-            if (mediaVisible && media.isNotEmpty()) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        media.take(4).forEach { item ->
-                            AsyncImage(model = item.attachmentUri, contentDescription = "Shared media", modifier = Modifier.weight(1f).height(86.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxWidth().height(TOP_BAR_HEIGHT.px)) {
+                    HomeBarButton(65.5f, onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = waPalette.icon, modifier = Modifier.size(66.px))
+                    }
+                    HomeBarButton(1018.5f, { showInfoMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = waPalette.icon, modifier = Modifier.size(66.px))
+                    }
+                    Box(Modifier.align(Alignment.TopEnd)) {
+                        androidx.compose.material3.DropdownMenu(expanded = showInfoMenu, onDismissRequest = { showInfoMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Edit contact") },
+                                leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                onClick = { showInfoMenu = false; onEdit() }
+                            )
                         }
                     }
-                    Spacer(Modifier.height(22.dp))
                 }
-            }
-            item { ProfileInfoRow(Icons.Default.Wallpaper, "Chat wallpaper", "Change the background for this conversation") { onNotify("Open the conversation menu and choose Wallpaper.") } }
-            item { ProfileInfoRow(Icons.Default.Image, "Manage storage", "${attachments.size} attachments · ${messages.size} messages saved locally") { onNotify("${messages.size} messages · ${attachments.size} attachments stored on this device") } }
-            item { ProfileToggleRow(Icons.Default.Notifications, "Notifications", "Local alert preference", notifications) { enabled -> notifications = enabled; scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(it.copy(notificationsEnabled = enabled)) } } } }
-            item { ProfileToggleRow(Icons.Default.Image, "Media visibility", "Controls the shared-photo strip", mediaVisible) { enabled -> mediaVisible = enabled; scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(it.copy(mediaVisibility = enabled)) } } } }
-            item { ProfileInfoRow(Icons.Default.Shield, "Encryption", "Messages and calls stay on this device. Nothing is transmitted.") { onNotify("Whatsupp stores messages only in its local database.") } }
-            item { ProfileToggleRow(Icons.Default.Update, "Disappearing messages", "Visual setting only", disappearing) { enabled -> disappearing = enabled; scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(it.copy(disappearingMessages = enabled)) } } } }
-            item { ProfileToggleRow(Icons.Default.Smartphone, "Chat lock", "Local UI preference only", chatLock) { enabled -> chatLock = enabled; scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(it.copy(chatLocked = enabled)) } } } }
-            item { ProfileToggleRow(Icons.Default.PushPin, "Pin chat", null, pinned) { enabled -> pinned = enabled; scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(it.copy(isPinned = enabled)) } } } }
-            item {
-                Spacer(Modifier.height(20.dp))
-                TextButton(onClick = onEdit, modifier = Modifier.padding(horizontal = 18.dp)) { Text("Edit contact") }
-                Spacer(Modifier.height(30.dp))
             }
         }
     }

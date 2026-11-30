@@ -196,4 +196,13 @@ internal object WaText {
     val badge = style(33f, 40f, FontWeight.Medium)
     val navBadge = style(29f, 34f, FontWeight.Medium)
     val archivedRow = style(38f, 46f)
+
+    // Contact info screen (measured on the contact info screenshot).
+    val profileName = style(54.75f, 64f)
+    val profilePhone = style(42.75f, 50f)
+    val profileAbout = style(33f, 40f)
+    val profileActionLabel = style(28f, 34f)
+    val profileSection = style(32.75f, 40f)
+    val infoTitle = style(39.5f, 46f)
+    val infoSubtitle = style(35f, 48f)
 }
