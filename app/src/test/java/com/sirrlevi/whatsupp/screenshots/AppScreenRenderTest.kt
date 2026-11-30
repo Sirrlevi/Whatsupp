@@ -17,6 +17,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.sirrlevi.whatsupp.ContactInfoScreen
+import com.sirrlevi.whatsupp.HomeScreen
+import kotlinx.coroutines.flow.first
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sirrlevi.whatsupp.ChatScreen
@@ -72,13 +75,7 @@ class AppScreenRenderTest {
 
     @Test
     fun realChatScreenDark() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.inMemoryDatabaseBuilder(context, WhatsuppDatabase::class.java)
-            .allowMainThreadQueries()
-            .setQueryExecutor { it.run() }
-            .setTransactionExecutor { it.run() }
-            .build()
-        database = db
+        val db = newDatabase()
         val contact = ContactEntity(id = "c1", name = "Sam Taylor")
         val longText = "I was thinking we could try the new place near the station. They have a nice rooftop and the food " +
             "is supposed to be really good, but we should book a table first."
@@ -98,14 +95,19 @@ class AppScreenRenderTest {
             list.forEach { db.messageDao().insert(it) }
         }
 
+        renderScreen("app_chat_dark") {
+            ChatScreen(contact = contact, database = db, onBack = {}, onProfile = {}, onNotify = {})
+        }
+    }
+
+    /** Shows [content] at the reference phone density under a 87 px status bar, lets it settle and saves a PNG. */
+    private fun renderScreen(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             // The reference phone is 2.75 px per dp; the test window is 4.0, so pin the density like the phone.
             CompositionLocalProvider(LocalDensity provides Density(2.75f, 1f)) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0B1014)).padding(top = (87f / 2.75f).dp)) {
-                    PrankFrame(isDark = true) {
-                        ChatScreen(contact = contact, database = db, onBack = {}, onProfile = {}, onNotify = {})
-                    }
+                    PrankFrame(isDark = true) { content() }
                 }
             }
         }
@@ -127,8 +129,58 @@ class AppScreenRenderTest {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         decor.draw(Canvas(bitmap))
         val dir = File(System.getProperty("user.dir"), "build/ui-renders").apply { mkdirs() }
-        File(dir, "app_chat_dark.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        println("RENDERED app_chat_dark ${bitmap.width}x${bitmap.height}")
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        println("RENDERED $name ${bitmap.width}x${bitmap.height}")
+    }
+
+    private fun newDatabase(): WhatsuppDatabase {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return Room.inMemoryDatabaseBuilder(context, WhatsuppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .build().also { database = it }
+    }
+
+    @Test
+    fun realContactInfoDark() {
+        val db = newDatabase()
+        val contact = ContactEntity(id = "p1", name = "Sam Taylor", phone = "+1 555 010 4477")
+        runBlocking {
+            db.contactDao().upsert(contact)
+            db.messageDao().insert(MessageEntity("p-m1", "p1", "Hello", outgoing = false, timestamp = today(10, 0)))
+        }
+        renderScreen("app_contact_info_dark") {
+            ContactInfoScreen(contact = contact, database = db, onBack = {}, onEdit = {}, onNotify = {})
+        }
+    }
+
+    @Test
+    fun realHomeScreenDark() {
+        val db = newDatabase()
+        runBlocking {
+            fun contact(id: String, name: String, pinned: Boolean = false) =
+                ContactEntity(id = id, name = name, isPinned = pinned, createdAt = today(9, 0))
+            val people = listOf(
+                contact("h1", "Alex Morgan"), contact("h2", "Sam Taylor"), contact("h3", "Riverside Bank"),
+                contact("h4", "Office Group"), contact("h5", "Study Center"), contact("h6", "Quick Loans")
+            )
+            people.forEach { db.contactDao().upsert(it) }
+            db.messageDao().insert(MessageEntity("n1", "h1", "Hi?", outgoing = true, timestamp = today(22, 49), status = "DELIVERED"))
+            db.messageDao().insert(MessageEntity("n2", "h2", "Hi", outgoing = true, timestamp = today(22, 33), status = "READ"))
+            db.messageDao().insert(MessageEntity("n3", "h3", "Hi Customer, your loan details are available on the app now", outgoing = false, timestamp = today(17, 45)))
+            db.messageDao().insert(MessageEntity("n4", "h4", "Jordan: Everyone please bring your jackets tomorrow morning", outgoing = false, timestamp = today(16, 21)))
+            db.messageDao().insert(MessageEntity("n5", "h5", "Session invitation confirmation: Dear Learner, your session starts soon", outgoing = false, timestamp = today(14, 34)))
+            db.messageDao().insert(MessageEntity("n6", "h6", "Unlocked - 5 Lakh personal loan eligibility check", outgoing = false, timestamp = yesterday(11, 30)))
+        }
+        val contacts = runBlocking { db.contactDao().observeAll().first() }
+        renderScreen("app_home_dark") {
+            HomeScreen(
+                contacts = contacts,
+                database = db,
+                onOpenChat = {}, onNewContact = {}, onManageContacts = {}, onSettings = {}, onNotify = {}
+            )
+        }
     }
 
     private companion object {

@@ -19,6 +19,24 @@ object ChatFormatting {
     /** Time under a chat bubble: always "6:42 PM" with upper-case AM/PM, whatever the phone language is. */
     fun bubbleTime(timestamp: Long): String = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(timestamp))
 
+    /** Time at the right of a chat list line: the clock today, "Yesterday", the weekday this week, else dd/MM/yy. */
+    fun listTime(timestamp: Long, now: Long = System.currentTimeMillis()): String {
+        fun startOfDay(t: Long): Long = Calendar.getInstance().apply {
+            timeInMillis = t
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val days = Math.round((startOfDay(now) - startOfDay(timestamp)) / 86_400_000.0)
+        return when {
+            days == 0L -> bubbleTime(timestamp)
+            days == 1L -> "Yesterday"
+            days in 2L..6L -> SimpleDateFormat("EEEE", Locale.ENGLISH).format(Date(timestamp))
+            else -> SimpleDateFormat("dd/MM/yy", Locale.ENGLISH).format(Date(timestamp))
+        }
+    }
+
     /** Text of the grey reply block above a bubble: the message itself, or a label for photos, videos and files. */
     fun quotePreview(body: String, kind: String): String = when (kind) {
         "IMAGE" -> body.ifBlank { "Photo" }

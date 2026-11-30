@@ -73,7 +73,13 @@ internal class WaPalette(
     val fabIcon: Color,
     val onGreen: Color,
     val divider: Color,
-    val icon: Color
+    val icon: Color,
+    val searchPill: Color,
+    val muted: Color,
+    val chipSelectedBg: Color,
+    val chipSelectedText: Color,
+    val avatarBg: Color,
+    val avatarFg: Color
 )
 
 internal object WaPalettes {
@@ -102,7 +108,13 @@ internal object WaPalettes {
         fabIcon = Color(0xFF9AA3A8),
         onGreen = Color(0xFF0B1014),
         divider = Color(0xFF1B2226),
-        icon = Color(0xFFF6F8FA)
+        icon = Color(0xFFF6F8FA),
+        searchPill = Color(0xFF21292C),
+        muted = Color(0xFF868E91),
+        chipSelectedBg = Color(0xFF103629),
+        chipSelectedText = Color(0xFFBEE2BF),
+        avatarBg = Color(0xFF35271E),
+        avatarFg = Color(0xFFDCA686)
     )
 
     val Light = WaPalette(
@@ -130,7 +142,13 @@ internal object WaPalettes {
         fabIcon = Color(0xFF667781),
         onGreen = Color(0xFFFFFFFF),
         divider = Color(0xFFE9EDEF),
-        icon = Color(0xFF111B21)
+        icon = Color(0xFF111B21),
+        searchPill = Color(0xFFF0F2F5),
+        muted = Color(0xFF667781),
+        chipSelectedBg = Color(0xFFD9FDD3),
+        chipSelectedText = Color(0xFF0A5E2F),
+        avatarBg = Color(0xFFDFE5E7),
+        avatarFg = Color(0xFFFFFFFF)
     )
 }
 
@@ -164,4 +182,27 @@ internal object WaText {
     val emojiLarge = style(102f, 120f)
     val reaction = style(36f, 44f)
     val dateChip = style(29f, 36f)
+
+    // Chat list, search box, filter chips and bottom bar (reference pixels measured on the chat list screenshot).
+    val homeTitle = style(66.75f, 78f, FontWeight.Bold)
+    val archivedTitle = style(46f, 54f, FontWeight.Medium)
+    val listName = style(37.5f, 44f, FontWeight.Medium)
+    val listPreview = style(35f, 42f)
+    val listTime = style(28f, 34f)
+    val searchHint = style(38f, 46f)
+    val chipLabel = style(32.5f, 40f, FontWeight.Medium)
+    val chipCount = style(28f, 34f, FontWeight.Medium)
+    val navLabel = style(39f, 46f, FontWeight.Bold)
+    val badge = style(33f, 40f, FontWeight.Medium)
+    val navBadge = style(29f, 34f, FontWeight.Medium)
+    val archivedRow = style(38f, 46f)
+
+    // Contact info screen (measured on the contact info screenshot).
+    val profileName = style(54.75f, 64f)
+    val profilePhone = style(42.75f, 50f)
+    val profileAbout = style(33f, 40f)
+    val profileActionLabel = style(28f, 34f)
+    val profileSection = style(32.75f, 40f)
+    val infoTitle = style(39.5f, 46f)
+    val infoSubtitle = style(35f, 40f)
 }
