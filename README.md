@@ -25,11 +25,13 @@ The only network use is the update check against this repository's GitHub releas
 `update/`; CI fails the build if network code appears anywhere else, if the PRANK labels are removed, or if a
 messaging/calling permission is added).
 
-## In-app updates (private repository)
+## In-app updates
 
-Releases of a private repository need a token. Once, in **Settings → App updates**, paste a fine-grained GitHub token
-(Resource owner `Sirrlevi`, only the `Whatsupp` repository, **Contents: Read-only**). It is stored encrypted with
-Android Keystore and only sent to GitHub. After that, every new build shows an update dialog with **Download & install**.
+The repository is public, so the app checks the latest `latest-apk` release without any sign-in: when a newer build
+exists, an update dialog with **Download & install** appears. The download is verified against the SHA-256 in
+`whatsupp-update.json` before it is handed to the Android installer. If the repository is ever made private again, add a
+fine-grained GitHub token (Contents: Read-only) once under **Settings → App updates**; it is stored encrypted with
+Android Keystore and only sent to GitHub.
 
 ## Build
 
@@ -46,6 +48,6 @@ one), uploads it as a workflow artifact and publishes it to the rolling `latest-
 See `SIGNING_SETUP.md` for how the signing key is kept.
 
 Direct download of the newest APK: `https://github.com/Sirrlevi/Whatsupp/releases/download/latest-apk/Whatsupp.apk`
-(private repository: open it while signed in to GitHub).
+
 
 Package ID: `com.sirrlevi.whatsupp`

@@ -78,11 +78,8 @@ class UpdateController(private val appContext: Context, private val scope: Corou
         scope.launch {
             val before = _state.value
             try {
-                val token = withContext(Dispatchers.IO) { tokens.readToken() }
-                if (token.isNullOrBlank()) {
-                    _state.value = UpdateUiState.NotConfigured
-                    return@launch
-                }
+                // The repository is public, so a saved token is optional (it is only used when one was added).
+                val token = withContext(Dispatchers.IO) { tokens.readToken() }.orEmpty()
                 // Don't flash "Checking" over an update the user may be about to tap.
                 if (before !is UpdateUiState.Available && before !is UpdateUiState.ReadyToInstall) {
                     _state.value = UpdateUiState.Checking
@@ -126,8 +123,7 @@ class UpdateController(private val appContext: Context, private val scope: Corou
         scope.launch {
             _state.value = UpdateUiState.Downloading(info, 0L, info.sizeBytes)
             try {
-                val token = withContext(Dispatchers.IO) { tokens.readToken() }
-                    ?: throw IllegalStateException("Save your GitHub token again.")
+                val token = withContext(Dispatchers.IO) { tokens.readToken() }.orEmpty()
                 val apk = withContext(Dispatchers.IO) {
                     manager.downloadUpdate(token, info) { done, total ->
                         _state.value = UpdateUiState.Downloading(info, done, total)

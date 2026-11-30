@@ -22,7 +22,8 @@ data class AppUpdateInfo(
 )
 
 /**
- * Authenticated release checker/downloader for the private Sirrlevi/Whatsupp repository.
+ * Release checker/downloader for the Sirrlevi/Whatsupp repository. A token is optional: it is only needed if the
+ * repository is private; for a public repository the requests are sent without one.
  * This is the ONLY place in the app that talks to the network; it only ever contacts GitHub.
  */
 class AppUpdateManager(private val context: Context) {
@@ -159,7 +160,7 @@ class AppUpdateManager(private val context: Context) {
         var current = URL(startUrl)
         var sendToken = true
         for (hop in 0..MAX_REDIRECTS) {
-            val connection = openConnection(current.toString(), if (sendToken) token else null, accept)
+            val connection = openConnection(current.toString(), if (sendToken && token.isNotBlank()) token else null, accept)
             val status = connection.responseCode
             if (status in REDIRECT_CODES) {
                 val location = connection.getHeaderField("Location")
