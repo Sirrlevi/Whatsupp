@@ -103,19 +103,19 @@ import com.sirrlevi.whatsupp.ui.PrankFrame
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.SwitchDefaults
 import com.sirrlevi.whatsupp.ui.HomeBarButton
 import com.sirrlevi.whatsupp.ui.TOP_BAR_HEIGHT
 import com.sirrlevi.whatsupp.ui.WaInfoRow
+import com.sirrlevi.whatsupp.ui.WaStorageIcon
+import com.sirrlevi.whatsupp.ui.WaDisappearingIcon
+import com.sirrlevi.whatsupp.ui.WaChatLockIcon
+import com.sirrlevi.whatsupp.ui.WaSwitch
 import com.sirrlevi.whatsupp.ui.WaMediaHeading
 import com.sirrlevi.whatsupp.ui.WaMediaStrip
 import com.sirrlevi.whatsupp.ui.WaProfileAction
@@ -1340,15 +1340,16 @@ internal fun ContactInfoScreen(
                     WaMediaHeading(count = attachments.size, onClick = { onNotify("${attachments.size} attachments in this chat") })
                     if (mediaVisible && media.isNotEmpty()) {
                         WaMediaStrip(media.mapNotNull { it.attachmentUri })
-                        Spacer(Modifier.height(49.px))
+                        Spacer(Modifier.height(44.px))
                     } else {
                         Spacer(Modifier.height(24.px))
                     }
                     WaInfoRow(
                         title = "Manage storage",
                         subtitle = "${attachments.size} attachments · ${messages.size} messages saved locally",
+                        bottomExtra = 32f,
                         onClick = { onNotify("${messages.size} messages · ${attachments.size} attachments stored on this device") }
-                    ) { Icon(Icons.Outlined.Folder, null, tint = waPalette.muted, modifier = Modifier.size(72.px)) }
+                    ) { WaStorageIcon(waPalette.secondary) }
                     WaInfoRow(
                         title = "Notifications",
                         subtitle = if (notifications) null else "Muted",
@@ -1357,7 +1358,7 @@ internal fun ContactInfoScreen(
                             saveContact { it.copy(notificationsEnabled = notifications) }
                             onNotify(if (notifications) "Notifications on" else "Notifications muted")
                         }
-                    ) { Icon(Icons.Outlined.Notifications, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { Icon(Icons.Outlined.Notifications, null, tint = waPalette.secondary, modifier = Modifier.size(66.px)) }
                     WaInfoRow(
                         title = "Media visibility",
                         subtitle = if (mediaVisible) null else "Hidden",
@@ -1366,12 +1367,12 @@ internal fun ContactInfoScreen(
                             saveContact { it.copy(mediaVisibility = mediaVisible) }
                             onNotify(if (mediaVisible) "Shared photos are shown" else "Shared photos are hidden")
                         }
-                    ) { Icon(Icons.Outlined.Image, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { Icon(Icons.Outlined.Image, null, tint = waPalette.secondary, modifier = Modifier.size(66.px)) }
                     WaInfoRow(
                         title = "Encryption",
                         subtitle = "Messages and calls stay on this device. Nothing is transmitted.",
                         onClick = { onNotify("Whatsupp stores messages only in its local database.") }
-                    ) { Icon(Icons.Outlined.Lock, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { Icon(Icons.Outlined.Lock, null, tint = waPalette.secondary, modifier = Modifier.size(66.px)) }
                     WaInfoRow(
                         title = "Disappearing messages",
                         subtitle = if (disappearing) "On" else "Off",
@@ -1379,7 +1380,7 @@ internal fun ContactInfoScreen(
                             disappearing = !disappearing
                             saveContact { it.copy(disappearingMessages = disappearing) }
                         }
-                    ) { Icon(Icons.Outlined.Timer, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { WaDisappearingIcon(waPalette.secondary) }
                     WaInfoRow(
                         title = "Chat lock",
                         subtitle = "Local UI preference only",
@@ -1388,24 +1389,17 @@ internal fun ContactInfoScreen(
                             saveContact { it.copy(chatLocked = chatLock) }
                         },
                         trailing = {
-                            Switch(
+                            WaSwitch(
                                 checked = chatLock,
-                                onCheckedChange = { enabled -> chatLock = enabled; saveContact { it.copy(chatLocked = enabled) } },
-                                colors = SwitchDefaults.colors(
-                                    checkedTrackColor = waPalette.green,
-                                    checkedThumbColor = waPalette.onGreen,
-                                    uncheckedTrackColor = Color.Transparent,
-                                    uncheckedThumbColor = waPalette.muted,
-                                    uncheckedBorderColor = waPalette.muted
-                                )
+                                onCheckedChange = { enabled -> chatLock = enabled; saveContact { it.copy(chatLocked = enabled) } }
                             )
                         }
-                    ) { Icon(Icons.Outlined.Smartphone, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { WaChatLockIcon(waPalette.secondary) }
                     WaInfoRow(
                         title = "Chat wallpaper",
                         subtitle = "Change the background for this conversation",
                         onClick = { onNotify("Open the conversation menu and choose Wallpaper.") }
-                    ) { Icon(Icons.Outlined.Wallpaper, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { Icon(Icons.Outlined.Wallpaper, null, tint = waPalette.secondary, modifier = Modifier.size(66.px)) }
                     WaInfoRow(
                         title = "Pin chat",
                         subtitle = null,
@@ -1414,19 +1408,12 @@ internal fun ContactInfoScreen(
                             saveContact { it.copy(isPinned = pinned) }
                         },
                         trailing = {
-                            Switch(
+                            WaSwitch(
                                 checked = pinned,
-                                onCheckedChange = { enabled -> pinned = enabled; saveContact { it.copy(isPinned = enabled) } },
-                                colors = SwitchDefaults.colors(
-                                    checkedTrackColor = waPalette.green,
-                                    checkedThumbColor = waPalette.onGreen,
-                                    uncheckedTrackColor = Color.Transparent,
-                                    uncheckedThumbColor = waPalette.muted,
-                                    uncheckedBorderColor = waPalette.muted
-                                )
+                                onCheckedChange = { enabled -> pinned = enabled; saveContact { it.copy(isPinned = enabled) } }
                             )
                         }
-                    ) { Icon(Icons.Outlined.PushPin, null, tint = waPalette.muted, modifier = Modifier.size(66.px)) }
+                    ) { Icon(Icons.Outlined.PushPin, null, tint = waPalette.secondary, modifier = Modifier.size(66.px)) }
                     WaInfoRow(title = "Edit contact", subtitle = null, onClick = onEdit) {
                         Icon(Icons.Outlined.Edit, null, tint = waPalette.green, modifier = Modifier.size(66.px))
                     }

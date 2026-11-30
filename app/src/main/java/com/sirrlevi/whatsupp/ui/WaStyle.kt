@@ -204,5 +204,5 @@ internal object WaText {
     val profileActionLabel = style(28f, 34f)
     val profileSection = style(32.75f, 40f)
     val infoTitle = style(39.5f, 46f)
-    val infoSubtitle = style(35f, 48f)
+    val infoSubtitle = style(35f, 40f)
 }
