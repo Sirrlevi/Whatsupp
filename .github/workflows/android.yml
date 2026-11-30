@@ -65,8 +65,8 @@ jobs:
           gradle-version: '8.9'
 
       # This is a local chat editor: nothing may be sent to a real contact. The only network code allowed is the
-      # in-app update check (update/ package). The PRANK labels must stay wired into the app.
-      - name: Verify safety boundary and PRANK labels
+      # in-app update check (update/ package). Promotional prank labels and watermarks must stay removed.
+      - name: Verify safety boundary and clean UI
         shell: bash
         run: |
           set -euo pipefail
@@ -85,13 +85,11 @@ jobs:
             echo "::error::Network code found outside the update package: $OFFENDERS"
             exit 1
           fi
-          grep -q 'PrankFrame(' "$SRC/com/sirrlevi/whatsupp/MainActivity.kt" \
-            || { echo "::error::PrankFrame is no longer wrapping the app"; exit 1; }
-          grep -q 'PrankWatermark()' "$SRC/com/sirrlevi/whatsupp/ui/PrankMark.kt" \
-            || { echo "::error::PRANK watermark layer is missing"; exit 1; }
-          grep -q 'PRANK APK' "$SRC/com/sirrlevi/whatsupp/ui/PrankMark.kt" \
-            || { echo "::error::PRANK header/footer text is missing"; exit 1; }
-          echo "Safety boundary and PRANK labels verified."
+          if grep -R -n -E 'PrankFrame|PrankWatermark|PrankLabels|PRANK APK|CHAT GENERATOR|PRANK FUN' "$SRC"; then
+            echo "::error::Promotional prank branding or watermark found in app source"
+            exit 1
+          fi
+          echo "Safety boundary and clean UI verified."
 
       - name: Run unit tests
         run: gradle --stacktrace testDebugUnitTest
