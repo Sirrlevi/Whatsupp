@@ -1348,6 +1348,7 @@ internal fun ContactInfoScreen(
                         title = "Manage storage",
                         subtitle = "${attachments.size} attachments · ${messages.size} messages saved locally",
                         bottomExtra = 32f,
+                        iconDy = 6f,
                         onClick = { onNotify("${messages.size} messages · ${attachments.size} attachments stored on this device") }
                     ) { WaStorageIcon(waPalette.secondary) }
                     WaInfoRow(

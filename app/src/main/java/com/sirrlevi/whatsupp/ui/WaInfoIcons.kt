@@ -184,7 +184,7 @@ internal fun WaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modi
         } else {
             drawLine(
                 if (p.dark) Color(0xFF0B1014) else p.topBar,
-                Offset(cx - 12.1f * s, cy), Offset(cx + 12.1f * s, cy), 5.3f * s, StrokeCap.Round
+                Offset(cx - 9.5f * s, cy), Offset(cx + 9.5f * s, cy), 5.3f * s, StrokeCap.Round
             )
         }
     }

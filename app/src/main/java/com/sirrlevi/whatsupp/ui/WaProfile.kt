@@ -163,13 +163,14 @@ internal fun WaInfoRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     bottomExtra: Float = 0f,
+    iconDy: Float = 0f,
     trailing: (@Composable () -> Unit)? = null,
     icon: @Composable () -> Unit
 ) {
     val p = LocalWaPalette.current
     val hasSub = !subtitle.isNullOrBlank()
     val baseline = if (hasSub) 97.5f else 93.5f
-    val iconCentre = if (hasSub) baseline else baseline - 16.5f
+    val iconCentre = (if (hasSub) baseline else baseline - 16.5f) + iconDy
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
