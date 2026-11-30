@@ -26,7 +26,6 @@ import com.sirrlevi.whatsupp.ChatScreen
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
-import com.sirrlevi.whatsupp.ui.PrankFrame
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -39,7 +38,7 @@ import java.io.File
 import java.util.Calendar
 
 /**
- * Draws the real ChatScreen of the app (real Room database in memory, real PrankFrame banners and watermark) at the
+ * Draws the real ChatScreen of the app (real Room database in memory, without promotional overlays) at the
  * reference phone size, to see the whole screen the way the app composes it. Only runs in the screenshots workflow.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -107,7 +106,7 @@ class AppScreenRenderTest {
             // The reference phone is 2.75 px per dp; the test window is 4.0, so pin the density like the phone.
             CompositionLocalProvider(LocalDensity provides Density(2.75f, 1f)) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0B1014)).padding(top = (87f / 2.75f).dp)) {
-                    PrankFrame(isDark = true) { content() }
+                    content()
                 }
             }
         }
