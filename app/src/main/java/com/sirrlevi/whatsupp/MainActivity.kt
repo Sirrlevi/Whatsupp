@@ -99,7 +99,6 @@ import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
-import com.sirrlevi.whatsupp.ui.PrankFrame
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Search
@@ -278,7 +277,6 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
         // On Android 15+ the window is edge-to-edge: the Scaffold padding covers the system bars and imePadding
         // lifts the message box above the keyboard (only the part not already covered by the navigation bar).
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-          PrankFrame(isDark = ThemeState.isDark) {
             when {
                 activeContact != null && route == "chat" -> ChatScreen(
                     contact = activeContact!!,
@@ -340,7 +338,6 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
                     onNotify = ::notify
                 )
             }
-          }
         }
     }
 
