@@ -23,6 +23,9 @@ interface ContactDao {
 
     @Query("DELETE FROM contacts")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM contacts")
+    suspend fun listAll(): List<ContactEntity>
 }
 
 @Dao
@@ -35,6 +38,18 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(message: MessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(messages: List<MessageEntity>)
+
+    @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp ASC")
+    suspend fun listForContact(contactId: String): List<MessageEntity>
+
+    @Query("SELECT * FROM messages ORDER BY timestamp ASC")
+    suspend fun listAll(): List<MessageEntity>
+
+    @Query("DELETE FROM messages WHERE contactId = :contactId")
+    suspend fun deleteForContact(contactId: String)
 
     @Update
     suspend fun update(message: MessageEntity)

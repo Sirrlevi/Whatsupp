@@ -109,6 +109,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     testImplementation("junit:junit:4.13.2")
+    // The Android framework jar only has stubs of org.json; the importer tests need the real classes.
+    testImplementation("org.json:json:20240303")
     // UI render tests (screenshots workflow only): Compose drawn by Robolectric's native graphics.
     testImplementation(composeBom)
     testImplementation("org.robolectric:robolectric:4.14.1")

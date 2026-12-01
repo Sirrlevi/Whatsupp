@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
@@ -99,6 +100,7 @@ import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
+import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Search
@@ -181,6 +183,7 @@ class MainActivity : ComponentActivity() {
         ThemeState.mode = preferences.getString("theme_mode", "system") ?: "system"
         WallpaperState.defaultUri = preferences.getString("default_chat_wallpaper", null)
         ThemeState.systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        sharedChat.value = chatUriFrom(intent)
         setContent {
             val scheme = if (ThemeState.isDark) {
                 darkColorScheme(
@@ -215,14 +218,33 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !ThemeState.isDark
             }
             MaterialTheme(colorScheme = scheme) {
-                WhatsuppApp(database)
+                WhatsuppApp(database, sharedChat.value, onSharedChatHandled = { sharedChat.value = null })
             }
+        }
+    }
+
+    // A chat file shared into the app (an export from the phone's share sheet).
+    private val sharedChat = androidx.compose.runtime.mutableStateOf<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        chatUriFrom(intent)?.let { sharedChat.value = it }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun chatUriFrom(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        return if (android.os.Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
         }
     }
 }
 
 @Composable
-private fun WhatsuppApp(database: WhatsuppDatabase) {
+private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onSharedChatHandled: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val contacts by database.contactDao().observeAll().collectAsState(initial = emptyList())
@@ -261,6 +283,16 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
     }
 
     fun notify(message: String) { snackbarText = message }
+    val transfer = rememberChatTransferHost(
+        database = database,
+        contacts = contacts,
+        notify = ::notify,
+        openChat = { contact -> activeContact = contact; route = "chat" }
+    )
+    // A chat file shared into the app (WhatsApp → Export chat → Whatsupp) opens the import dialog.
+    LaunchedEffect(sharedChat) {
+        sharedChat?.let { transfer.importFile(it, null); onSharedChatHandled() }
+    }
     fun saveContact(contact: ContactEntity) {
         scope.launch {
             database.contactDao().upsert(contact)
@@ -283,6 +315,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
                     database = database,
                     onBack = { route = "home"; activeContact = null },
                     onProfile = { route = "profile" },
+                    onImportExport = { transfer.openHub(activeContact) },
                     onNotify = ::notify
                 )
                 activeContact != null && route == "profile" -> ContactInfoScreen(
@@ -335,11 +368,14 @@ private fun WhatsuppApp(database: WhatsuppDatabase) {
                     onNewContact = { editingContact = null; showNewContact = true },
                     onManageContacts = { route = "contacts" },
                     onSettings = { route = "settings" },
+                    onImportExport = { transfer.openHub(null) },
                     onNotify = ::notify
                 )
             }
         }
     }
+
+    transfer.Dialogs()
 
     if (showUpdateDialog) {
         UpdateDialog(
@@ -372,7 +408,8 @@ internal fun HomeScreen(
     onNewContact: () -> Unit,
     onManageContacts: () -> Unit,
     onSettings: () -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    onImportExport: () -> Unit = {}
 ) {
     var tab by remember { mutableStateOf(HomeTab.CHATS) }
     var filter by remember { mutableStateOf("All") }
@@ -420,6 +457,11 @@ internal fun HomeScreen(
                                 text = { Text("Manage contacts") },
                                 onClick = { showMenu = false; onManageContacts() },
                                 leadingIcon = { Icon(Icons.Default.Contacts, null) }
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Import / export chats") },
+                                onClick = { showMenu = false; onImportExport() },
+                                leadingIcon = { Icon(Icons.Default.SwapVert, null) }
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Settings") },
@@ -625,7 +667,7 @@ private fun ContactsScreen(
 @Composable
 internal fun ChatScreen(
     contact: ContactEntity, database: WhatsuppDatabase, onBack: () -> Unit,
-    onProfile: () -> Unit, onNotify: (String) -> Unit
+    onProfile: () -> Unit, onNotify: (String) -> Unit, onImportExport: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val messages by database.messageDao().observeForContact(contact.id).collectAsState(initial = emptyList())
@@ -783,6 +825,11 @@ internal fun ChatScreen(
                                         showChatMenu = false
                                         exportLauncher.launch("Whatsupp-${contact.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}-chat.png")
                                     }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Import / export chat") },
+                                    leadingIcon = { Icon(Icons.Default.SwapVert, null) },
+                                    onClick = { showChatMenu = false; onImportExport() }
                                 )
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text("Contact info") },
