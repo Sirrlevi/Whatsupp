@@ -23,6 +23,9 @@ import androidx.compose.ui.Modifier
 internal sealed class WaChatItem(val key: String) {
     class Day(val label: String) : WaChatItem("day-$label")
     class Msg(val bubble: WaBubble) : WaChatItem("msg-${bubble.id}")
+
+    /** Centred notice such as the yellow "Messages and calls are end-to-end encrypted" box. */
+    class Notice(val id: String, val text: String, val style: String, val gapAbove: Float) : WaChatItem("notice-$id")
 }
 
 /** Scrolling list of date chips and message rows. */
@@ -33,7 +36,8 @@ internal fun WaMessageList(
     onLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     selectedIds: Set<String> = emptySet(),
-    onClick: (String) -> Unit = {}
+    onClick: (String) -> Unit = {},
+    onSwipeReply: ((String) -> Unit)? = null
 ) {
     LazyColumn(
         state = state,
@@ -47,7 +51,16 @@ internal fun WaMessageList(
                     m = item.bubble,
                     selected = item.bubble.id in selectedIds,
                     onClick = { onClick(item.bubble.id) },
-                    onLongClick = { onLongClick(item.bubble.id) }
+                    onLongClick = { onLongClick(item.bubble.id) },
+                    onSwipeReply = onSwipeReply?.let { reply -> { reply(item.bubble.id) } }
+                )
+                is WaChatItem.Notice -> WaNoticeRow(
+                    text = item.text,
+                    style = item.style,
+                    gapAbove = item.gapAbove,
+                    selected = item.id in selectedIds,
+                    onClick = { onClick(item.id) },
+                    onLongClick = { onLongClick(item.id) }
                 )
             }
         }

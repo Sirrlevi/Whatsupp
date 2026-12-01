@@ -46,6 +46,7 @@ object ChatBackupCodec {
                     .put("outgoing", m.outgoing).put("timestamp", m.timestamp).put("status", m.status)
                     .put("replyToId", m.replyToId ?: JSONObject.NULL)
                     .put("edited", m.edited).put("reactions", m.reactions).put("isDeleted", m.isDeleted)
+                    .put("extra", m.extra)
             )
         }
         root.put("messages", messageArray)
@@ -101,6 +102,7 @@ object ChatBackupCodec {
                 edited = o.optBoolean("edited", false),
                 reactions = o.optString("reactions", ""),
                 isDeleted = o.optBoolean("isDeleted", false),
+                extra = o.optString("extra", ""),
             )
         }
         return BackupData(contacts, messages, entries)

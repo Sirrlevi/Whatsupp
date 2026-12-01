@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -96,6 +97,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.CallResult
+import com.sirrlevi.whatsupp.chat.NoticeInfo
+import com.sirrlevi.whatsupp.chat.VoiceInfo
+import com.sirrlevi.whatsupp.importer.AudioDuration
+import com.sirrlevi.whatsupp.ui.WaSendAsStrip
+import androidx.compose.material.icons.automirrored.filled.Reply
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
@@ -150,7 +158,9 @@ import com.sirrlevi.whatsupp.update.UpdateDialog
 import com.sirrlevi.whatsupp.update.UpdateUiState
 import com.sirrlevi.whatsupp.update.summary
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private object ThemeState {
@@ -543,7 +553,7 @@ internal fun HomeScreen(
                                             name = contact.name,
                                             time = ChatFormatting.listTime(last?.timestamp ?: contact.createdAt),
                                             preview = last?.let {
-                                                if (it.isDeleted) "This message was deleted" else ChatFormatting.preview(it.body, it.kind)
+                                                if (it.isDeleted) "This message was deleted" else ChatFormatting.preview(it.body, it.kind, it.extra)
                                             } ?: contact.about,
                                             outgoing = last?.outgoing == true && last.isDeleted.not(),
                                             status = last?.status ?: "SENT",
@@ -684,6 +694,8 @@ internal fun ChatScreen(
     var editingMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var editorDefaultOutgoing by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var sendAsContact by remember(contact.id) { mutableStateOf(false) }
+    var editorKind by remember { mutableStateOf("TEXT") }
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var selectedMessageIds by remember(contact.id) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
@@ -728,7 +740,9 @@ internal fun ChatScreen(
         }
     }
 
-    val chatItems = remember(messages, contact.name) { buildChatItems(messages, contact.name) }
+    val chatItems = remember(messages, contact.name, contact.avatarUri) {
+        buildChatItems(messages, contact.name, contactAvatarUri = contact.avatarUri)
+    }
     LaunchedEffect(messages) {
         val validIds = messages.asSequence().filterNot { it.isDeleted }.map { it.id }.toSet()
         selectedMessageIds = selectedMessageIds.intersect(validIds)
@@ -746,7 +760,7 @@ internal fun ChatScreen(
             scope.launch {
                 database.messageDao().insert(MessageEntity(
                     id = UUID.randomUUID().toString(), contactId = contact.id,
-                    body = "", kind = mediaKind, attachmentUri = uri.toString(), outgoing = true,
+                    body = "", kind = mediaKind, attachmentUri = uri.toString(), outgoing = !sendAsContact,
                     timestamp = System.currentTimeMillis(), status = "READ"
                 ))
                 ChatLocalBackupScheduler.schedule(context, database)
@@ -758,13 +772,15 @@ internal fun ChatScreen(
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             scope.launch {
+                val seconds = withContext(Dispatchers.IO) { AudioDuration.read(context, uri) } ?: 0
                 database.messageDao().insert(MessageEntity(
                     id = UUID.randomUUID().toString(), contactId = contact.id,
-                    body = "", kind = "AUDIO", attachmentUri = uri.toString(), outgoing = true,
-                    timestamp = System.currentTimeMillis(), status = "READ"
+                    body = "", kind = "AUDIO", attachmentUri = uri.toString(), outgoing = !sendAsContact,
+                    timestamp = System.currentTimeMillis(), status = "READ",
+                    extra = VoiceInfo(seconds, played = true).encode()
                 ))
                 ChatLocalBackupScheduler.schedule(context, database)
-                onNotify("Audio file added to this conversation")
+                onNotify("Voice note added to this conversation")
             }
         }
     }
@@ -803,6 +819,14 @@ internal fun ChatScreen(
                                 Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = waPalette.icon)
                             }
                             Text("${selectedMessageIds.size} selected", color = waPalette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            if (selectedMessageIds.size == 1) {
+                                val single = messages.firstOrNull { it.id == selectedMessageIds.first() }
+                                if (single != null && single.kind != "NOTICE") {
+                                    IconButton(onClick = { replyTarget = single; selectedMessageIds = emptySet() }) {
+                                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = waPalette.icon)
+                                    }
+                                }
+                            }
                             TextButton(onClick = {
                                 selectedMessageIds = messages.filterNot { it.isDeleted }.mapTo(LinkedHashSet()) { it.id }
                             }) { Text("Select all", color = waPalette.text) }
@@ -871,7 +895,7 @@ internal fun ChatScreen(
                             Text("Add messages to build this conversation.", color = waPalette.secondary, fontSize = 12.sp)
                             Spacer(Modifier.height(12.dp))
                             Button(
-                                onClick = { editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true },
+                                onClick = { editingMessage = null; editorKind = "TEXT"; editorDefaultOutgoing = true; showMessageEditor = true },
                                 colors = ButtonDefaults.buttonColors(containerColor = waPalette.green, contentColor = waPalette.onGreen)
                             ) { Text("Create first message") }
                         }
@@ -889,18 +913,28 @@ internal fun ChatScreen(
                                     selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
                                 }
                             },
+                            onSwipeReply = { id ->
+                                messages.firstOrNull { it.id == id && !it.isDeleted && it.kind != "NOTICE" }?.let { replyTarget = it }
+                            },
                             modifier = listModifier
                         )
                     }
                 },
                 inputBar = {
                     Column {
+                        if (replyTarget != null || sendAsContact) {
+                            WaSendAsStrip(
+                                contactName = contact.name,
+                                asContact = sendAsContact,
+                                onChange = { sendAsContact = it }
+                            )
+                        }
                         replyTarget?.let { target ->
                             WaReplyPreview(
                                 quote = WaQuote(
                                     title = if (target.outgoing) "You" else contact.name,
                                     fromMe = target.outgoing,
-                                    text = ChatFormatting.quotePreview(target.body, target.kind),
+                                    text = ChatFormatting.quotePreview(target.body, target.kind, target.extra),
                                     kind = target.kind,
                                     thumbnailUri = if (target.kind == "IMAGE") target.attachmentUri else null
                                 ),
@@ -920,7 +954,7 @@ internal fun ChatScreen(
                                     scope.launch {
                                         database.messageDao().insert(MessageEntity(
                                             id = UUID.randomUUID().toString(), contactId = contact.id,
-                                            body = composer.trim(), outgoing = true,
+                                            body = composer.trim(), outgoing = !sendAsContact,
                                             timestamp = System.currentTimeMillis(), status = "READ",
                                             replyToId = replyTarget?.id
                                         ))
@@ -935,8 +969,11 @@ internal fun ChatScreen(
                             attachMenu = {
                                 androidx.compose.material3.DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }) {
                                     androidx.compose.material3.DropdownMenuItem(text = { Text("Photo or video") }, onClick = { showAttachMenu = false; attachLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, leadingIcon = { Icon(Icons.Default.Image, null) })
-                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Create message with details") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = true; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
-                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add contact-side reply") }, onClick = { showAttachMenu = false; editingMessage = null; editorDefaultOutgoing = false; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Contacts, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Create message with details") }, onClick = { showAttachMenu = false; editingMessage = null; editorKind = "TEXT"; editorDefaultOutgoing = !sendAsContact; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text(if (sendAsContact) "Stop sending as ${contact.name}" else "Send as ${contact.name}") }, onClick = { showAttachMenu = false; sendAsContact = !sendAsContact }, leadingIcon = { Icon(Icons.Default.Contacts, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add call or missed call") }, onClick = { showAttachMenu = false; editingMessage = null; editorKind = "CALL"; editorDefaultOutgoing = !sendAsContact; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Call, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add voice note") }, onClick = { showAttachMenu = false; editingMessage = null; editorKind = "AUDIO"; editorDefaultOutgoing = !sendAsContact; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Mic, null) })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add notice (encryption etc.)") }, onClick = { showAttachMenu = false; editingMessage = null; editorKind = "NOTICE"; editorDefaultOutgoing = false; showMessageEditor = true }, leadingIcon = { Icon(Icons.Default.Info, null) })
                                     androidx.compose.material3.DropdownMenuItem(text = { Text("Add multiple messages") }, onClick = { showAttachMenu = false; showBatchEditor = true }, leadingIcon = { Icon(Icons.Default.Chat, null) })
                                 }
                             }
@@ -962,6 +999,9 @@ internal fun ChatScreen(
             existing = editingMessage,
             initialReplyTo = replyTarget?.id,
             initialOutgoing = editorDefaultOutgoing,
+            initialKind = editorKind,
+            allMessages = messages,
+            suggestedNoticeTime = messages.minOfOrNull { it.timestamp }?.minus(1000L),
             onDismiss = { showMessageEditor = false; editingMessage = null },
             onSave = { edited ->
                 scope.launch { database.messageDao().insert(edited); ChatLocalBackupScheduler.schedule(context, database) }
@@ -1196,6 +1236,11 @@ private fun BatchMessageEditorDialog(
     )
 }
 
+private val EditorKinds = listOf(
+    "TEXT" to "Text", "IMAGE" to "Photo", "VIDEO" to "Video", "AUDIO" to "Voice note",
+    "FILE" to "File", "CALL" to "Call", "NOTICE" to "Notice"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MessageEditorDialog(
@@ -1204,16 +1249,36 @@ private fun MessageEditorDialog(
     initialReplyTo: String?,
     initialOutgoing: Boolean,
     onDismiss: () -> Unit,
-    onSave: (MessageEntity) -> Unit
+    onSave: (MessageEntity) -> Unit,
+    initialKind: String = "TEXT",
+    allMessages: List<MessageEntity> = emptyList(),
+    suggestedNoticeTime: Long? = null
 ) {
     val context = LocalContext.current
-    var body by remember { mutableStateOf(existing?.body.orEmpty()) }
-    var dateTime by remember { mutableStateOf(ChatFormatting.dateTimeForEditor(existing?.timestamp ?: System.currentTimeMillis())) }
+    val startKind = existing?.kind ?: initialKind
+    val startCall = remember { if (existing?.kind == "CALL") CallInfo.decode(existing.extra) else CallInfo() }
+    val startVoice = remember { if (existing?.kind == "AUDIO") VoiceInfo.decode(existing.extra) else VoiceInfo(played = true) }
+    var body by remember { mutableStateOf(if (existing?.kind == "CALL") "" else existing?.body.orEmpty()) }
+    var dateTime by remember {
+        mutableStateOf(
+            ChatFormatting.dateTimeForEditor(
+                existing?.timestamp ?: (if (startKind == "NOTICE") suggestedNoticeTime else null) ?: System.currentTimeMillis()
+            )
+        )
+    }
     var outgoing by remember { mutableStateOf(existing?.outgoing ?: initialOutgoing) }
-    var kind by remember { mutableStateOf(existing?.kind ?: "TEXT") }
+    var kind by remember { mutableStateOf(startKind) }
     var attachmentUri by remember { mutableStateOf(existing?.attachmentUri) }
     var status by remember { mutableStateOf(existing?.status ?: "READ") }
-    var showKindMenu by remember { mutableStateOf(false) }
+    var replyToId by remember { mutableStateOf(initialReplyTo ?: existing?.replyToId) }
+    var callVideo by remember { mutableStateOf(startCall.video) }
+    var callResult by remember { mutableStateOf(startCall.result) }
+    var callLength by remember { mutableStateOf(if (startCall.seconds > 0) VoiceInfo.clock(startCall.seconds) else "1:00") }
+    var voiceLength by remember { mutableStateOf(if (startVoice.seconds > 0) VoiceInfo.clock(startVoice.seconds) else "") }
+    var voicePlayed by remember { mutableStateOf(startVoice.played) }
+    var noticeStyle by remember {
+        mutableStateOf(if (existing?.kind == "NOTICE") NoticeInfo.styleOf(existing.extra) else NoticeInfo.ENCRYPTION)
+    }
     var error by remember { mutableStateOf<String?>(null) }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -1234,46 +1299,170 @@ private fun MessageEditorDialog(
                 mime.startsWith("image/") -> "IMAGE"
                 else -> "FILE"
             }
+            if (kind == "AUDIO" && voiceLength.isBlank()) {
+                AudioDuration.read(context, uri)?.let { voiceLength = VoiceInfo.clock(it) }
+            }
         }
     }
+    val replyTo = replyToId?.let { id -> allMessages.firstOrNull { it.id == id } }
+    val isMedia = kind == "IMAGE" || kind == "VIDEO" || kind == "FILE" || kind == "AUDIO"
+    val showStatus = outgoing && kind != "CALL" && kind != "NOTICE"
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Create message" else "Edit message") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Who is speaking?", color = AppMuted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = outgoing, onClick = { outgoing = true }, label = { Text("You") })
-                    FilterChip(selected = !outgoing, onClick = { outgoing = false }, label = { Text(contact.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("What do you want to add?", color = AppMuted, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EditorKinds.forEach { (key, label) ->
+                        FilterChip(
+                            selected = kind == key,
+                            onClick = {
+                                kind = key
+                                if (key == "CALL") callResult = CallInfo(result = callResult).forDirection(outgoing).result
+                            },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
                 }
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Message text") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
-                OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, label = { Text("Date and time") }, supportingText = { Text("Format: yyyy-MM-dd HH:mm") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        OutlinedButton(onClick = { showKindMenu = true }) { Text("Type: $kind") }
-                        androidx.compose.material3.DropdownMenu(expanded = showKindMenu, onDismissRequest = { showKindMenu = false }) {
-                            listOf("TEXT", "IMAGE", "VIDEO", "AUDIO", "FILE").forEach { item ->
-                                androidx.compose.material3.DropdownMenuItem(text = { Text(item) }, onClick = { kind = item; showKindMenu = false })
+                if (kind != "NOTICE") {
+                    Text(if (kind == "CALL") "Who called?" else "Who is speaking?", color = AppMuted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = outgoing, onClick = {
+                            outgoing = true
+                            callResult = CallInfo(result = callResult).forDirection(true).result
+                        }, label = { Text("You") })
+                        FilterChip(selected = !outgoing, onClick = {
+                            outgoing = false
+                            callResult = CallInfo(result = callResult).forDirection(false).result
+                        }, label = { Text(contact.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    }
+                }
+                if (replyTo != null && kind != "CALL" && kind != "NOTICE") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppSurface2).padding(start = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(
+                                "Replying to ${if (replyTo.outgoing) "You" else contact.name}",
+                                color = if (replyTo.outgoing) AppAccent else Color(0xFFA791FE),
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                ChatFormatting.quotePreview(replyTo.body, replyTo.kind, replyTo.extra),
+                                color = AppMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = { replyToId = null }) { Text("Remove") }
+                    }
+                }
+                when (kind) {
+                    "CALL" -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !callVideo, onClick = { callVideo = false }, label = { Text("Voice call") })
+                            FilterChip(selected = callVideo, onClick = { callVideo = true }, label = { Text("Video call") })
+                        }
+                        Text("What happened?", color = AppMuted, fontSize = 12.sp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CallResult.allowed(outgoing).forEach { result ->
+                                FilterChip(
+                                    selected = callResult == result,
+                                    onClick = { callResult = result },
+                                    label = {
+                                        Text(
+                                            when (result) {
+                                                CallResult.ANSWERED -> "Answered"
+                                                CallResult.MISSED -> "Missed"
+                                                CallResult.SILENCED -> "Silenced (DND)"
+                                                CallResult.NO_ANSWER -> "No answer"
+                                                CallResult.DECLINED -> "Declined"
+                                                CallResult.CANCELLED -> "Cancelled"
+                                            },
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                )
                             }
                         }
+                        if (callResult == CallResult.ANSWERED) {
+                            OutlinedTextField(
+                                value = callLength,
+                                onValueChange = { callLength = it },
+                                label = { Text("How long did the call last?") },
+                                supportingText = { Text("Minutes:seconds, e.g. 3:00 shows \"3 mins\"; 1:05:00 shows \"1 hr 5 mins\"") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { mediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
-                        Icon(Icons.Default.Image, null); Spacer(Modifier.width(5.dp)); Text("Media")
+                    "NOTICE" -> {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = noticeStyle == NoticeInfo.ENCRYPTION, onClick = { noticeStyle = NoticeInfo.ENCRYPTION }, label = { Text("Encryption (yellow)", fontSize = 12.sp) })
+                            FilterChip(selected = noticeStyle == NoticeInfo.INFO, onClick = { noticeStyle = NoticeInfo.INFO }, label = { Text("Custom notice", fontSize = 12.sp) })
+                        }
+                        OutlinedTextField(
+                            value = body,
+                            onValueChange = { body = it },
+                            label = { Text(if (noticeStyle == NoticeInfo.ENCRYPTION) "Text (leave empty for the usual sentence)" else "Notice text") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2,
+                            maxLines = 5
+                        )
                     }
-                    IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }) { Icon(Icons.Default.AttachFile, null) }
+                    "AUDIO" -> {
+                        OutlinedTextField(
+                            value = voiceLength,
+                            onValueChange = { voiceLength = it },
+                            label = { Text("Voice note length") },
+                            supportingText = { Text("Minutes:seconds, e.g. 0:42") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Already played (blue mic)", modifier = Modifier.weight(1f))
+                            Switch(checked = voicePlayed, onCheckedChange = { voicePlayed = it })
+                        }
+                    }
+                    else -> OutlinedTextField(
+                        value = body,
+                        onValueChange = { body = it },
+                        label = { Text(if (kind == "TEXT") "Message text" else "Caption (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5
+                    )
                 }
-                if (!attachmentUri.isNullOrBlank()) {
+                OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, label = { Text("Date and time") }, supportingText = { Text("Format: yyyy-MM-dd HH:mm") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (isMedia) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Attachment selected", color = AppAccent, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { attachmentUri = null }) { Text("Remove") }
+                        if (kind != "AUDIO") {
+                            OutlinedButton(onClick = { mediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
+                                Icon(Icons.Default.Image, null); Spacer(Modifier.width(5.dp)); Text("Media")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        OutlinedButton(onClick = { filePicker.launch(arrayOf(if (kind == "AUDIO") "audio/*" else "*/*")) }) {
+                            Icon(Icons.Default.AttachFile, null); Spacer(Modifier.width(5.dp)); Text(if (kind == "AUDIO") "Audio file (optional)" else "File")
+                        }
+                    }
+                    if (!attachmentUri.isNullOrBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Attachment selected", color = AppAccent, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { attachmentUri = null }) { Text("Remove") }
+                        }
                     }
                 }
-                Text("Message status", color = AppMuted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("SENT", "DELIVERED", "READ").forEach { item ->
-                        FilterChip(selected = status == item, onClick = { status = item }, label = { Text(item.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 10.sp) })
+                if (showStatus) {
+                    Text("Message status", color = AppMuted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("SENT", "DELIVERED", "READ").forEach { item ->
+                            FilterChip(selected = status == item, onClick = { status = item }, label = { Text(item.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 10.sp) })
+                        }
                     }
                 }
                 error?.let { Text(it, color = Color(0xFFFF7777), fontSize = 12.sp) }
@@ -1281,22 +1470,64 @@ private fun MessageEditorDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (body.isBlank() && attachmentUri.isNullOrBlank()) {
-                    error = "Add message text or choose an attachment."
+                var extra = ""
+                var storedBody = body.trim()
+                var storedAttachment = attachmentUri
+                var side = outgoing
+                var storedStatus = if (outgoing) status else "READ"
+                var problem: String? = null
+                when (kind) {
+                    "CALL" -> {
+                        val seconds = if (callResult == CallResult.ANSWERED) VoiceInfo.parseClock(callLength) else 0
+                        if (seconds == null || (callResult == CallResult.ANSWERED && seconds <= 0)) {
+                            problem = "Enter the call length as minutes:seconds, for example 3:00."
+                        } else {
+                            extra = CallInfo(callVideo, callResult, seconds).forDirection(outgoing).encode()
+                            storedBody = ""
+                            storedAttachment = null
+                            storedStatus = "READ"
+                        }
+                    }
+                    "AUDIO" -> {
+                        val seconds = VoiceInfo.parseClock(voiceLength)
+                            ?: storedAttachment?.let { AudioDuration.read(context, Uri.parse(it)) }
+                        if (seconds == null || seconds <= 0) {
+                            problem = "Enter how long the voice note is, for example 0:42."
+                        } else {
+                            extra = VoiceInfo(seconds, voicePlayed).encode()
+                            storedBody = ""
+                        }
+                    }
+                    "NOTICE" -> {
+                        if (noticeStyle == NoticeInfo.INFO && storedBody.isBlank()) {
+                            problem = "Type the notice text."
+                        } else {
+                            extra = noticeStyle
+                            storedAttachment = null
+                            side = false
+                            storedStatus = "READ"
+                        }
+                    }
+                    else -> if (storedBody.isBlank() && storedAttachment.isNullOrBlank()) {
+                        problem = "Add message text or choose an attachment."
+                    }
+                }
+                if (problem != null) {
+                    error = problem
                 } else {
-                    val parsed = ChatFormatting.parseDateTime(dateTime)
                     onSave(MessageEntity(
                         id = existing?.id ?: UUID.randomUUID().toString(),
                         contactId = contact.id,
-                        body = body.trim(),
+                        body = storedBody,
                         kind = kind,
-                        attachmentUri = attachmentUri,
-                        outgoing = outgoing,
-                        timestamp = parsed,
-                        status = status,
-                        replyToId = initialReplyTo ?: existing?.replyToId,
-                        edited = existing != null,
-                        reactions = existing?.reactions.orEmpty()
+                        attachmentUri = storedAttachment,
+                        outgoing = side,
+                        timestamp = ChatFormatting.parseDateTime(dateTime),
+                        status = storedStatus,
+                        replyToId = if (kind == "NOTICE") null else replyToId,
+                        edited = existing != null && kind == "TEXT",
+                        reactions = existing?.reactions.orEmpty(),
+                        extra = extra
                     ))
                 }
             }) { Text("Save") }
@@ -1561,7 +1792,7 @@ private fun SearchMessagesDialog(messages: List<MessageEntity>, contactName: Str
                     items(matches, key = { it.id }) { message ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text("${if (message.outgoing) "You" else contactName} · ${ChatFormatting.time(message.timestamp)}", color = AppAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Text(ChatFormatting.preview(message.body, message.kind), color = AppText, fontSize = 13.sp)
+                            Text(ChatFormatting.preview(message.body, message.kind, message.extra), color = AppText, fontSize = 13.sp)
                         }
                         Divider(color = Color(0xFF27343A))
                     }

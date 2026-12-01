@@ -46,7 +46,13 @@ data class MessageEntity(
     val replyToId: String? = null,
     val edited: Boolean = false,
     val reactions: String = "",
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    /**
+     * Details that belong to special kinds, written by the codecs in the `chat` package:
+     * CALL "VOICE|MISSED|0", AUDIO (voice note) "42|1" (seconds|played), NOTICE "ENCRYPTION" or "INFO".
+     * Empty for ordinary messages.
+     */
+    val extra: String = ""
 )
 
 @Entity(

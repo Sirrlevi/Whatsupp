@@ -184,6 +184,43 @@ class ChatRenderTest {
         }
     }
 
+    private fun special(
+        id: String, outgoing: Boolean, kind: String, extra: String, time: String, gap: Float, tail: Boolean,
+        status: String = "READ", quote: WaQuote? = null, reactions: List<String> = emptyList(),
+    ) = WaChatItem.Msg(
+        WaBubble(id, outgoing, "", kind, null, time, status, false, reactions, quote, tail, gap, extra)
+    )
+
+    /** Encryption notice, call cards, voice notes and swipe replies, like the sample screenshots. */
+    private val specialItems = listOf(
+        WaChatItem.Day("Today"),
+        WaChatItem.Notice(
+            "n1", com.sirrlevi.whatsupp.chat.NoticeInfo.ENCRYPTION_TEXT, com.sirrlevi.whatsupp.chat.NoticeInfo.ENCRYPTION, 40f
+        ),
+        msg("1", false, "Kal milte hain?", "6:41 PM", 27.5f, true),
+        msg("2", true, "Haan pakka, 7 baje", "6:42 PM", 27.5f, true, quote = WaQuote("Sam Taylor", false, "Kal milte hain?"), reactions = listOf("👍")),
+        msg("3", false, "Theek hai", "6:43 PM", 27.5f, true, quote = WaQuote("You", true, "Haan pakka, 7 baje")),
+        special("4", true, "CALL", "VOICE|ANSWERED|185", "6:44 PM", 27.5f, true),
+        special("5", false, "CALL", "VIDEO|MISSED|0", "6:50 PM", 27.5f, true),
+        special("6", false, "CALL", "VOICE|SILENCED|0", "6:51 PM", 27.5f, true),
+        special("7", true, "AUDIO", "42|1", "6:52 PM", 27.5f, true),
+        special("8", false, "AUDIO", "75|0", "6:53 PM", 27.5f, true),
+    )
+
+    @Test
+    fun g_callsVoiceAndReplies() {
+        render("chat_calls_voice_replies") {
+            WaChatScaffold(
+                topInset = Modifier.height(87.px),
+                bottomInset = Modifier,
+                topBar = { sampleTopBar() },
+                list = { mod -> WaMessageList(specialItems, rememberLazyListState(), {}, mod) },
+                inputBar = { WaInputBar("", {}, {}, {}, {}, {}) },
+                overlay = {}
+            )
+        }
+    }
+
     @Composable
     private fun sampleTopBar() {
         WaTopBar(

@@ -79,7 +79,17 @@ internal class WaPalette(
     val chipSelectedBg: Color,
     val chipSelectedText: Color,
     val avatarBg: Color,
-    val avatarFg: Color
+    val avatarFg: Color,
+    // Call cards, voice notes and the yellow encryption notice.
+    val callCircleIncoming: Color,
+    val callCircleOutgoing: Color,
+    val callRed: Color,
+    val noticeBg: Color,
+    val noticeText: Color,
+    val voiceBarIncoming: Color,
+    val voiceBarOutgoing: Color,
+    val voiceAvatarMeBg: Color,
+    val voiceAvatarMeFg: Color
 )
 
 internal object WaPalettes {
@@ -114,7 +124,16 @@ internal object WaPalettes {
         chipSelectedBg = Color(0xFF103629),
         chipSelectedText = Color(0xFFBEE2BF),
         avatarBg = Color(0xFF35271E),
-        avatarFg = Color(0xFFDCA686)
+        avatarFg = Color(0xFFDCA686),
+        callCircleIncoming = Color(0xFF2B343B),
+        callCircleOutgoing = Color(0xFF2C5648),
+        callRed = Color(0xFFEB6173),
+        noticeBg = Color(0xFF212D3B),
+        noticeText = Color(0xFFFFD275),
+        voiceBarIncoming = Color(0xFF8D9598),
+        voiceBarOutgoing = Color(0xFFB5C6C0),
+        voiceAvatarMeBg = Color(0xFF3D1A24),
+        voiceAvatarMeFg = Color(0xFFF2909F)
     )
 
     val Light = WaPalette(
@@ -148,7 +167,16 @@ internal object WaPalettes {
         chipSelectedBg = Color(0xFFD9FDD3),
         chipSelectedText = Color(0xFF0A5E2F),
         avatarBg = Color(0xFFDFE5E7),
-        avatarFg = Color(0xFFFFFFFF)
+        avatarFg = Color(0xFFFFFFFF),
+        callCircleIncoming = Color(0xFFE3E7EA),
+        callCircleOutgoing = Color(0xFFBDE6B6),
+        callRed = Color(0xFFE5484D),
+        noticeBg = Color(0xFFFFEECD),
+        noticeText = Color(0xFF54656F),
+        voiceBarIncoming = Color(0xFF8696A0),
+        voiceBarOutgoing = Color(0xFF7FA58A),
+        voiceAvatarMeBg = Color(0xFFF4C7CF),
+        voiceAvatarMeFg = Color(0xFFC2465A)
     )
 }
 
@@ -182,6 +210,9 @@ internal object WaText {
     val emojiLarge = style(102f, 120f)
     val reaction = style(36f, 44f)
     val dateChip = style(29f, 36f)
+    val callTitle = style(33f, 40f, FontWeight.Bold)
+    val callSubtitle = style(33f, 40f)
+    val notice = style(34.5f, 45f)
 
     // Chat list, search box, filter chips and bottom bar (reference pixels measured on the chat list screenshot).
     val homeTitle = style(66.75f, 78f, FontWeight.Bold)

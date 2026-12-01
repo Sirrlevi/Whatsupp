@@ -1,18 +1,29 @@
 package com.sirrlevi.whatsupp.ui
 
+import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.NoticeInfo
+import com.sirrlevi.whatsupp.chat.VoiceInfo
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 object ChatFormatting {
-    fun preview(body: String, kind: String): String = when (kind) {
+    fun preview(body: String, kind: String, extra: String = ""): String = when (kind) {
         "IMAGE" -> if (body.isBlank()) "Photo" else "Photo · $body"
         "VIDEO" -> "Video"
-        "AUDIO" -> "Voice message"
+        "AUDIO" -> voiceLabel(extra)
+        "CALL" -> CallInfo.decode(extra).title()
+        "NOTICE" -> NoticeInfo.text(body, extra).replace('\n', ' ').trim()
         "FILE" -> if (body.isBlank()) "Document" else body
         else -> body.replace('\n', ' ').trim().ifBlank { "No messages yet" }
     }.let { if (it.length > 48) it.take(45) + "…" else it }
+
+    /** "Voice message (0:42)", or plain "Voice message" while the length is unknown. */
+    private fun voiceLabel(extra: String): String {
+        val seconds = VoiceInfo.decode(extra).seconds
+        return if (seconds > 0) "Voice message (${VoiceInfo.clock(seconds)})" else "Voice message"
+    }
 
     fun time(timestamp: Long): String = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestamp))
 
@@ -38,10 +49,12 @@ object ChatFormatting {
     }
 
     /** Text of the grey reply block above a bubble: the message itself, or a label for photos, videos and files. */
-    fun quotePreview(body: String, kind: String): String = when (kind) {
+    fun quotePreview(body: String, kind: String, extra: String = ""): String = when (kind) {
         "IMAGE" -> body.ifBlank { "Photo" }
         "VIDEO" -> body.ifBlank { "Video" }
-        "AUDIO" -> "Voice message"
+        "AUDIO" -> voiceLabel(extra)
+        "CALL" -> CallInfo.decode(extra).title()
+        "NOTICE" -> NoticeInfo.text(body, extra).trim()
         "FILE" -> body.ifBlank { "Document" }
         else -> body.trim().ifBlank { "Message" }
     }

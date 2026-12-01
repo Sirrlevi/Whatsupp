@@ -1,5 +1,9 @@
 package com.sirrlevi.whatsupp
 
+import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.CallResult
+import com.sirrlevi.whatsupp.chat.NoticeInfo
+import com.sirrlevi.whatsupp.chat.VoiceInfo
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.WaChatItem
@@ -108,5 +112,68 @@ class ChatMappingTest {
         assertEquals("Yesterday", ChatFormatting.listTime(at(19, 22, 0), now))
         assertEquals(java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(java.util.Date(at(16, 10, 0))), ChatFormatting.listTime(at(16, 10, 0), now))
         assertEquals("01/11/26", ChatFormatting.listTime(at(1, 10, 0), now))
+    }
+
+    private fun special(id: String, outgoing: Boolean, t: Long, kind: String, extra: String = "", body: String = "", reply: String? = null) =
+        MessageEntity(id = id, contactId = "c", body = body, kind = kind, outgoing = outgoing, timestamp = t, replyToId = reply, extra = extra)
+
+    @Test fun encryptionNoticeIsACentredRowAndStartsANewRun() {
+        val items = buildChatItems(
+            listOf(special("n", false, at(18, 9, 0), "NOTICE", NoticeInfo.ENCRYPTION), msg("a", false, at(18, 9, 1))),
+            "Sam"
+        )
+        assertEquals(listOf("day", "notice", "msg"), items.map { if (it is WaChatItem.Day) "day" else if (it is WaChatItem.Notice) "notice" else "msg" })
+        val notice = items.filterIsInstance<WaChatItem.Notice>().single()
+        assertEquals(NoticeInfo.ENCRYPTION_TEXT, notice.text)
+        assertEquals(NoticeInfo.ENCRYPTION, notice.style)
+        assertTrue(bubbles(items).single().tail)
+    }
+
+    @Test fun callCardsKeepTheirOwnTailAndBreakRuns() {
+        val call = CallInfo(false, CallResult.ANSWERED, 185).encode()
+        val b = bubbles(
+            buildChatItems(
+                listOf(
+                    msg("a", true, at(18, 9, 0)),
+                    special("c", true, at(18, 9, 1), "CALL", call),
+                    msg("b", true, at(18, 9, 2)),
+                ),
+                "Sam"
+            )
+        )
+        assertEquals(listOf(true, true, true), b.map { it.tail })
+        assertEquals("CALL", b[1].kind)
+        assertEquals(call, b[1].extra)
+    }
+
+    @Test fun repliesToVoiceNotesAndCallsQuoteALabel() {
+        val voice = VoiceInfo(42, true).encode()
+        val missed = CallInfo(false, CallResult.MISSED).encode()
+        val b = bubbles(
+            buildChatItems(
+                listOf(
+                    special("v", true, at(18, 9, 0), "AUDIO", voice),
+                    special("c", false, at(18, 9, 1), "CALL", missed),
+                    msg("r1", false, at(18, 9, 2), "nice", reply = "v"),
+                    msg("r2", true, at(18, 9, 3), "sorry", reply = "c"),
+                ),
+                "Sam"
+            )
+        )
+        assertEquals("Voice message (0:42)", b[2].quote!!.text)
+        assertTrue(b[2].quote!!.fromMe)
+        assertEquals("You", b[2].quote!!.title)
+        assertEquals("Missed voice call", b[3].quote!!.text)
+        assertFalse(b[3].quote!!.fromMe)
+        assertEquals("Sam", b[3].quote!!.title)
+    }
+
+    @Test fun previewsForCallsVoiceNotesAndNotices() {
+        assertEquals("Voice call", ChatFormatting.preview("", "CALL", CallInfo(false, CallResult.ANSWERED, 10).encode()))
+        assertEquals("Missed video call", ChatFormatting.preview("", "CALL", CallInfo(true, CallResult.MISSED).encode()))
+        assertEquals("Voice message (0:42)", ChatFormatting.preview("", "AUDIO", "42|1"))
+        assertEquals("Voice message (0:42)", ChatFormatting.quotePreview("", "AUDIO", "42|1"))
+        assertEquals("Sam joined", ChatFormatting.preview("Sam joined", "NOTICE", NoticeInfo.INFO))
+        assertTrue(ChatFormatting.preview("", "NOTICE", NoticeInfo.ENCRYPTION).startsWith("Messages and calls are end-to-end"))
     }
 }

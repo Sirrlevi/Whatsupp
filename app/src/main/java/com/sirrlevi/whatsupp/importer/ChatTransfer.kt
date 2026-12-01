@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import com.sirrlevi.whatsupp.chat.VoiceInfo
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.ImportHistoryEntity
@@ -173,16 +174,32 @@ object ChatTransfer {
         val files = if (source.isZip) {
             extractNamed(context, source.uri, wanted, File(context.filesDir, "$MEDIA_DIR/$contactId"))
         } else emptyMap()
-        val plan = ImportPlanner.plan(parsed, contactId, options) { name ->
+        val rawPlan = ImportPlanner.plan(parsed, contactId, options) { name ->
             files[name]?.let { Uri.fromFile(it).toString() }
         }
+        // Voice notes that came with their sound file but without a "<Duration>" tag: read the length from the file.
+        val plan = rawPlan.copy(messages = rawPlan.messages.map { withVoiceLength(context, it) })
         if (plan.messages.isEmpty()) {
             return@withContext ImportResult(0, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
         }
 
         val existing = database.messageDao().listForContact(contactId)
-        val known = existing.mapTo(HashSet()) { messageFingerprint(it) }
-        val additions = plan.messages.filter { known.add(messageFingerprint(it)) }
+        // Fingerprint -> id of the message that already has it, so replies to a skipped duplicate can point at the old one.
+        val knownIds = HashMap<String, String>()
+        for (e in existing) knownIds.putIfAbsent(messageFingerprint(e), e.id)
+        val remapped = HashMap<String, String>()
+        val fresh = ArrayList<MessageEntity>()
+        for (m in plan.messages) {
+            val key = messageFingerprint(m)
+            val old = knownIds[key]
+            if (old != null) {
+                remapped[m.id] = old
+            } else {
+                knownIds[key] = m.id
+                fresh += m
+            }
+        }
+        val additions = fresh.map { m -> m.replyToId?.let { r -> remapped[r] }?.let { m.copy(replyToId = it) } ?: m }
         if (additions.isEmpty()) {
             return@withContext ImportResult(0, plan.skippedOmittedMedia, plan.skippedEmpty, 0, parsed.systemLines)
         }
@@ -213,8 +230,19 @@ object ChatTransfer {
         if (message.outgoing) "out" else "in",
         message.kind,
         message.body,
-        message.attachmentUri.orEmpty()
+        message.attachmentUri.orEmpty(),
+        message.extra
     ).joinToString("\u001F")
+
+    /** A voice note with a sound file but no known length gets the length of that file (the played flag is kept). */
+    private fun withVoiceLength(context: Context, message: MessageEntity): MessageEntity {
+        if (message.kind != "AUDIO") return message
+        val uri = message.attachmentUri ?: return message
+        val info = VoiceInfo.decode(message.extra)
+        if (info.seconds > 0) return message
+        val seconds = AudioDuration.read(context, Uri.parse(uri)) ?: return message
+        return message.copy(extra = info.copy(seconds = seconds).encode())
+    }
 
     suspend fun undoLastImport(context: Context, database: WhatsuppDatabase): ImportHistoryActionResult = withContext(Dispatchers.IO) {
         val result = database.withTransaction {

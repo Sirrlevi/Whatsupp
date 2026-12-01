@@ -356,6 +356,7 @@ internal class ChatTransferHost(
         var newName by remember(source) { mutableStateOf(titleName ?: otherNames.firstOrNull() ?: "Imported chat") }
         var status by remember(source) { mutableStateOf("READ") }
         var keepOmitted by remember(source) { mutableStateOf(false) }
+        var keepNotices by remember(source) { mutableStateOf(true) }
         val dateFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.ENGLISH) }
 
         AlertDialog(
@@ -440,7 +441,7 @@ internal class ChatTransferHost(
                         }
                     }
 
-                    Text("Ticks on your messages", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ticks on your messages (when the file does not say)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = status == "READ", onClick = { status = "READ" }, label = { Text("Seen") })
                         FilterChip(selected = status == "DELIVERED", onClick = { status = "DELIVERED" }, label = { Text("Delivered") })
@@ -451,6 +452,16 @@ internal class ChatTransferHost(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Keep a text line for media that is missing", Modifier.weight(1f))
                             Switch(checked = keepOmitted, onCheckedChange = { keepOmitted = it })
+                        }
+                    }
+
+                    if (parsed.systemMessages.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Keep centred notices and missed calls (${parsed.systemMessages.size})",
+                                Modifier.weight(1f)
+                            )
+                            Switch(checked = keepNotices, onCheckedChange = { keepNotices = it })
                         }
                     }
                 }
@@ -468,7 +479,7 @@ internal class ChatTransferHost(
                                 ).also { database.contactDao().upsert(it) }
                                 val result = ChatTransfer.importInto(
                                     context, database, target.id, source,
-                                    ImportOptions(me, status, keepOmitted), parsed
+                                    ImportOptions(me, status, keepOmitted, keepNotices = keepNotices), parsed
                                 )
                                 val extra = buildList {
                                     if (result.attachedMedia > 0) add("${result.attachedMedia} media files")

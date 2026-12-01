@@ -1,18 +1,24 @@
 package com.sirrlevi.whatsupp.importer
 
+import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.NoticeInfo
+import com.sirrlevi.whatsupp.chat.VoiceInfo
 import java.util.Calendar
 import java.util.Locale
 
 /** Order of the three date numbers at the start of an exported line. */
 enum class DateOrder { DAY_FIRST, MONTH_FIRST, YEAR_FIRST }
 
-/** What an exported line turned into. Only [TEXT], [IMAGE], [VIDEO], [AUDIO] and [FILE] become chat messages. */
-enum class ExportKind { TEXT, IMAGE, VIDEO, AUDIO, FILE }
+/**
+ * What an exported line turned into: [TEXT], [IMAGE], [VIDEO], [AUDIO] (voice note), [FILE], [CALL] (voice or video
+ * call card) and [NOTICE] (centred system text such as the encryption notice).
+ */
+enum class ExportKind { TEXT, IMAGE, VIDEO, AUDIO, FILE, CALL, NOTICE }
 
 data class ExportMessage(
     val timestamp: Long,
     val sender: String,
-    /** Text of the message; for media it is the caption (often empty). */
+    /** Text of the message; for media it is the caption (often empty). For a notice it is the notice text. */
     val body: String,
     val kind: ExportKind = ExportKind.TEXT,
     /** File name of the attachment as written in the export, when the line pointed at one. */
@@ -22,6 +28,22 @@ data class ExportMessage(
     val edited: Boolean = false,
     /** "This message was deleted" and its variants. */
     val deleted: Boolean = false,
+    /**
+     * Details for the special kinds, in the encoding of the `chat` package: a call ("VOICE|MISSED|0"), a voice note
+     * ("42|1", only when the export told the length or that it was not played) or a notice ("ENCRYPTION" / "INFO").
+     */
+    val extra: String = "",
+    /** The message swiped on: who wrote it and a short copy of its text, as written in the `<In reply to ...>` tag. */
+    val replyToSender: String? = null,
+    val replyToText: String? = null,
+    /** Emoji reactions, separated by "|" like the database column. */
+    val reactions: String = "",
+    /** SENT, DELIVERED or READ when the line carried a tick tag, otherwise null. */
+    val status: String? = null,
+    /** The line had no sender (a system line). */
+    val system: Boolean = false,
+    /** Position in the file, so system lines and messages can be put back in order. */
+    val index: Int = 0,
 )
 
 data class Participant(val name: String, val messages: Int)
@@ -33,8 +55,10 @@ data class ParsedExport(
     val dateOrder: DateOrder,
     /** True when every date could be read both ways (all numbers <= 12), so [dateOrder] is only a guess. */
     val dateOrderAmbiguous: Boolean,
-    /** Number of lines such as "Messages and calls are end-to-end encrypted" or "X joined" that were left out. */
+    /** Number of lines such as "Messages and calls are end-to-end encrypted" or "X joined" that had no sender. */
     val systemLines: Int,
+    /** The same sender-less lines as centred notices (or missed calls); kept apart from [messages]. */
+    val systemMessages: List<ExportMessage> = emptyList(),
 )
 
 /**
@@ -57,7 +81,16 @@ object WhatsAppExportParser {
         RegexOption.IGNORE_CASE
     )
     private val deletedLine = Regex("^(?:this message was deleted|you deleted this message)\\.?$", RegexOption.IGNORE_CASE)
-    private const val EDITED_SUFFIX = "<This message was edited>"
+
+    // Tags that Whatsupp (and some exports) put at the very end of a message, in any order. Groups:
+    // 1 edited, 2 unplayed, 3 tick, 4 duration, 5 reactions, 6 reply sender, 7 reply text.
+    private val trailingTag = Regex(
+        "[ \\n]*<(?:(This message was edited)|(Unplayed)|(Sent|Delivered|Seen)|Duration ([0-9:]+)|" +
+            "Reactions: ?([^<>\\n]*)|In reply to ([^<>\\n]+?): ([^<>\\n]*))>[ \\n]*$"
+    )
+    private val voiceMessageLine = Regex("^<Voice message \\(([0-9:]+)\\)>(?:\\n(.*))?$", RegexOption.DOT_MATCHES_ALL)
+    private val bracketedLine = Regex("^<(.+)>$", RegexOption.DOT_MATCHES_ALL)
+    private val wrappedNotice = Regex("^<Notice (.*)>$", RegexOption.DOT_MATCHES_ALL)
 
     /** Removes the invisible direction marks and odd spaces that WhatsApp puts in exports. */
     internal fun clean(line: String): String {
@@ -113,22 +146,50 @@ object WhatsAppExportParser {
         val ambiguous = !yearFirst && !dayFirstProof && !monthFirstProof
 
         val messages = ArrayList<ExportMessage>()
+        val systemMessages = ArrayList<ExportMessage>()
         var system = 0
-        for (raw in raws) {
+        for ((position, raw) in raws.withIndex()) {
             val timestamp = toTimestamp(raw.header, order) ?: continue
             val full = raw.lines.joinToString("\n").trimEnd('\n', ' ')
-            val split = splitSender(full)
+            val wrapped = wrappedNotice.matchEntire(full)
+            val split = if (wrapped != null) null else splitSender(full)
             if (split == null) {
                 system++
+                classifySystem(timestamp, full, position)?.let { systemMessages += it }
                 continue
             }
-            messages += classify(timestamp, split.first, split.second)
+            messages += classify(timestamp, split.first, split.second, position)
         }
 
         val counts = LinkedHashMap<String, Int>()
         for (m in messages) counts[m.sender] = (counts[m.sender] ?: 0) + 1
         val people = counts.entries.sortedByDescending { it.value }.map { Participant(it.key, it.value) }
-        return ParsedExport(messages, people, order, ambiguous, system)
+        return ParsedExport(messages, people, order, ambiguous, system, systemMessages)
+    }
+
+    /**
+     * A line without a sender: the encryption sentence and "<Notice ...>" lines become notices, "Missed voice call"
+     * becomes a missed call card from the other person, any other system text ("Sam joined") a plain info notice.
+     */
+    private fun classifySystem(timestamp: Long, full: String, position: Int): ExportMessage? {
+        var text = full.trim('\n', ' ')
+        val wrapped = wrappedNotice.matchEntire(text)
+        if (wrapped != null) text = wrapped.groupValues[1].trim()
+        if (text.isEmpty()) return null
+        if (wrapped == null) {
+            val call = CallInfo.parseExportLabel(text)
+            if (call != null && call.result.isIncomingOnly()) {
+                return ExportMessage(
+                    timestamp, "", "", ExportKind.CALL, extra = call.encode(), system = true, index = position
+                )
+            }
+        }
+        val encryption = NoticeInfo.isEncryptionSentence(text)
+        return ExportMessage(
+            timestamp, "", if (encryption) "" else text, ExportKind.NOTICE,
+            extra = if (encryption) NoticeInfo.ENCRYPTION else NoticeInfo.INFO,
+            system = true, index = position,
+        )
     }
 
     private fun toHeader(match: MatchResult): RawHeader? {
@@ -194,12 +255,50 @@ object WhatsAppExportParser {
         return null
     }
 
-    private fun classify(timestamp: Long, sender: String, raw: String): ExportMessage {
-        var text = raw.trim('\n', ' ')
+    /** What was found in the trailing tags of one message. */
+    private class Tags {
         var edited = false
-        if (text.endsWith(EDITED_SUFFIX)) {
-            text = text.removeSuffix(EDITED_SUFFIX).trimEnd('\n', ' ')
-            edited = true
+        var unplayed = false
+        var status: String? = null
+        var seconds: Int? = null
+        var reactions: String = ""
+        var replySender: String? = null
+        var replyText: String? = null
+    }
+
+    private fun classify(timestamp: Long, sender: String, raw: String, position: Int): ExportMessage {
+        var text = raw.trim('\n', ' ')
+        val tags = Tags()
+        while (text.endsWith(">")) {
+            val m = trailingTag.find(text) ?: break
+            val g = m.groupValues
+            when {
+                g[1].isNotEmpty() -> tags.edited = true
+                g[2].isNotEmpty() -> tags.unplayed = true
+                g[3].isNotEmpty() -> tags.status = when (g[3]) { "Sent" -> "SENT"; "Delivered" -> "DELIVERED"; else -> "READ" }
+                g[4].isNotEmpty() -> tags.seconds = VoiceInfo.parseClock(g[4])
+                g[6].isNotEmpty() -> { tags.replySender = g[6].trim(); tags.replyText = g[7].trim() }
+                else -> tags.reactions = g[5].split(' ', ',', '|').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("|")
+            }
+            text = text.substring(0, m.range.first).trimEnd('\n', ' ')
+        }
+
+        fun make(
+            body: String, kind: ExportKind = ExportKind.TEXT, name: String? = null, omitted: Boolean = false,
+            deleted: Boolean = false, extra: String = "",
+        ) = ExportMessage(
+            timestamp, sender, body, kind, name, omitted, tags.edited, deleted, extra,
+            tags.replySender, tags.replyText, tags.reactions, tags.status, false, position,
+        )
+
+        // A voice note: the length from "<Duration 0:42>" or "<Voice message (0:42)>", "<Unplayed>" when not played yet.
+        fun voiceExtra(seconds: Int?): String =
+            if (seconds != null || tags.unplayed) VoiceInfo(seconds ?: 0, !tags.unplayed).encode() else ""
+
+        val voice = voiceMessageLine.matchEntire(text)
+        if (voice != null) {
+            val seconds = VoiceInfo.parseClock(voice.groupValues[1])
+            return make(voice.groupValues[2].trim('\n', ' '), ExportKind.AUDIO, extra = voiceExtra(seconds ?: tags.seconds))
         }
         if (omittedLine.matches(text)) {
             val kind = when (omittedLine.matchEntire(text)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)) {
@@ -209,18 +308,24 @@ object WhatsAppExportParser {
                 "document", "contact card" -> ExportKind.FILE
                 else -> ExportKind.IMAGE
             }
-            return ExportMessage(timestamp, sender, "", kind, omitted = true, edited = edited)
+            // A voice note that tells its length is still a voice note even though its sound file was left out.
+            if (kind == ExportKind.AUDIO && tags.seconds != null) return make("", kind, extra = voiceExtra(tags.seconds))
+            return make("", kind, omitted = true, extra = if (kind == ExportKind.AUDIO) voiceExtra(tags.seconds) else "")
         }
         if (deletedLine.matches(text)) {
-            return ExportMessage(timestamp, sender, text.trimEnd('.'), deleted = true)
+            return make(text.trimEnd('.'), deleted = true)
         }
         val attach = androidAttachment.matchEntire(text) ?: iosAttachment.matchEntire(text)
         if (attach != null) {
             val name = attach.groupValues[1].trim()
             val caption = attach.groupValues[2].trim('\n', ' ')
-            return ExportMessage(timestamp, sender, caption, kindForFile(name), name, edited = edited)
+            val kind = kindForFile(name)
+            return make(caption, kind, name, extra = if (kind == ExportKind.AUDIO) voiceExtra(tags.seconds) else "")
         }
-        return ExportMessage(timestamp, sender, text, edited = edited)
+        val bracket = bracketedLine.matchEntire(text)?.groupValues?.get(1)?.trim()
+        val call = if (bracket != null) CallInfo.parseExportLabel(bracket) else CallInfo.parseExportLabel(text)?.takeIf { it.result.isIncomingOnly() }
+        if (call != null) return make("", ExportKind.CALL, extra = call.encode())
+        return make(text)
     }
 
     fun kindForFile(name: String): ExportKind {

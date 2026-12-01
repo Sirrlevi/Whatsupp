@@ -1,6 +1,16 @@
 package com.sirrlevi.whatsupp.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.graphics.Brush
@@ -81,7 +91,11 @@ internal data class WaBubble(
     /** Only the first bubble of a run from the same sender carries the little tail. */
     val tail: Boolean,
     /** Vertical gap above this row in reference pixels (4 inside a run, 27.5 between runs). */
-    val gapAbove: Float
+    val gapAbove: Float,
+    /** Extra details of calls / voice notes, see `MessageEntity.extra`. */
+    val extra: String = "",
+    /** Profile photo of the other person, shown on the far side of their voice notes. */
+    val peerAvatarUri: String? = null
 )
 
 internal const val BUBBLE_RADIUS = 27.5f
@@ -468,7 +482,6 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                 )
             }
         }
-        "AUDIO" -> WaVoiceHeader(m)
         else -> Row(
             Modifier
                 .width(676.px)
@@ -489,44 +502,24 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
     }
 }
 
-/** Voice message: play button, a made-up waveform (seeded by the message id) and the duration label. */
+/** Round hint that slides in behind a bubble while it is dragged to the right (swipe to reply). */
 @Composable
-private fun WaVoiceHeader(m: WaBubble) {
+private fun WaSwipeHint(progress: Float, modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
-    val barColor = p.secondary
-    val seed = m.id.hashCode()
-    Row(
-        Modifier.width(676.px).padding(top = 22.px, bottom = 6.px),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(Modifier.width(26.px))
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = p.secondary, modifier = Modifier.size(84.px))
-        Spacer(Modifier.width(36.px))
-        Column {
-            Canvas(Modifier.width(480.px).height(66.px)) {
-                val s = density / REFERENCE_DENSITY
-                val barW = 4.5f * s
-                val pitch = 11f * s
-                var x = barW
-                var i = 0
-                val rnd = java.util.Random(seed.toLong())
-                while (x < size.width - barW) {
-                    val frac = if (i == 0) 0.35f else 0.18f + 0.82f * rnd.nextFloat()
-                    val bh = size.height * frac
-                    drawLine(
-                        barColor,
-                        Offset(x, (size.height - bh) / 2f),
-                        Offset(x, (size.height + bh) / 2f),
-                        strokeWidth = barW,
-                        cap = StrokeCap.Round
-                    )
-                    x += pitch
-                    i++
-                }
-                drawCircle(Color(0xFF53A6F5), radius = 15f * s, center = Offset(30f * s, size.height / 2f))
+    Box(
+        modifier
+            .padding(start = 30.px)
+            .size(78.px)
+            .graphicsLayer {
+                alpha = progress.coerceIn(0f, 1f)
+                val scale = 0.6f + 0.4f * progress.coerceIn(0f, 1f)
+                scaleX = scale
+                scaleY = scale
             }
-            BasicText("0:00", style = WaText.time.copy(color = p.secondary))
-        }
+            .background(p.pill, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = p.secondary, modifier = Modifier.size(44.px))
     }
 }
 
@@ -537,73 +530,114 @@ internal fun WaMessageRow(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    onSwipeReply: (() -> Unit)? = null
 ) {
     val p = LocalWaPalette.current
-    val hasMedia = m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "AUDIO" || m.kind == "FILE"
+    val isCall = m.kind == "CALL"
+    val isVoice = m.kind == "AUDIO"
+    val hasMedia = m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "FILE"
     val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO") && m.text.isBlank() && m.quote == null
-    val emojiOnly = !hasMedia && m.quote == null && isEmojiOnly(m.text)
+    val emojiOnly = !hasMedia && !isCall && !isVoice && m.quote == null && isEmojiOnly(m.text)
+
+    // Swipe to reply: the bubble follows the finger to the right, a reply hint appears, and letting go past the
+    // threshold starts a reply to this message.
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    val s = LocalDensity.current.density / REFERENCE_DENSITY
+    val maxDrag = 190f * s
+    val threshold = 120f * s
+    val swipe = if (onSwipeReply != null) Modifier.pointerInput(onSwipeReply) {
+        detectHorizontalDragGestures(
+            onDragEnd = {
+                val reached = drag.value >= threshold
+                scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+                if (reached) onSwipeReply()
+            },
+            onDragCancel = { scope.launch { drag.animateTo(0f) } },
+            onHorizontalDrag = { change, delta ->
+                change.consume()
+                val next = (drag.value + delta * 0.7f).coerceIn(0f, maxDrag)
+                scope.launch { drag.snapTo(next) }
+            }
+        )
+    } else Modifier
+
     Box(
         modifier
             .fillMaxWidth()
             .background(if (selected) p.green.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(18.px))
             .padding(top = m.gapAbove.px)
-            .padding(
-                start = if (m.outgoing) 0.px else BUBBLE_SIDE_MARGIN.px,
-                end = if (m.outgoing) BUBBLE_SIDE_MARGIN.px else 0.px
-            ),
-        contentAlignment = if (m.outgoing) Alignment.TopEnd else Alignment.TopStart
+            .then(swipe)
     ) {
-        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-            Box(
-                if (onLongClick != null || onClick != null) Modifier.pointerInput(onClick, onLongClick) {
-                    detectTapGestures(
-                        onTap = { onClick?.invoke() },
-                        onLongPress = { onLongClick?.invoke() }
-                    )
-                } else Modifier
-            ) {
-                if (emojiOnly) {
-                    Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-                        BasicText(m.text.trim(), style = WaText.emojiLarge)
-                        Spacer(Modifier.height(20.px))
-                        WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
-                    }
-                } else {
-                    val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || hasMedia) {
-                        { mod: Modifier ->
-                            Column(mod) {
-                                if (m.quote != null) WaQuote(m.quote, m.outgoing, Modifier.fillMaxWidth())
-                                if (m.quote != null && hasMedia) Spacer(Modifier.height(11.px))
-                                if (hasMedia) WaMediaHeader(m, overlay)
-                            }
+        if (onSwipeReply != null && drag.value > 0f) {
+            WaSwipeHint(drag.value / threshold, Modifier.align(Alignment.CenterStart))
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(drag.value.roundToInt(), 0) }
+                .padding(
+                    start = if (m.outgoing) 0.px else BUBBLE_SIDE_MARGIN.px,
+                    end = if (m.outgoing) BUBBLE_SIDE_MARGIN.px else 0.px
+                ),
+            contentAlignment = if (m.outgoing) Alignment.TopEnd else Alignment.TopStart
+        ) {
+            Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
+                Box(
+                    if (onLongClick != null || onClick != null) Modifier.pointerInput(onClick, onLongClick) {
+                        detectTapGestures(
+                            onTap = { onClick?.invoke() },
+                            onLongPress = { onLongClick?.invoke() }
+                        )
+                    } else Modifier
+                ) {
+                    if (emojiOnly) {
+                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
+                            BasicText(m.text.trim(), style = WaText.emojiLarge)
+                            Spacer(Modifier.height(20.px))
+                            WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
                         }
-                    } else null
-                    Box(Modifier.background(if (m.outgoing) p.outgoing else p.incoming, WaBubbleShape(m.outgoing, m.tail))) {
-                        WaTextBubbleBody(
-                            text = if (m.kind == "FILE") "" else m.text,
-                            outgoing = m.outgoing,
-                            header = header,
-                            overlayMeta = overlay,
-                            meta = { mod ->
-                                WaMeta(
-                                    m.time, m.edited, m.outgoing, m.status, mod,
-                                    colorOverride = if (overlay) OverlayMetaColor else null
+                    } else {
+                        val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || hasMedia) {
+                            { mod: Modifier ->
+                                Column(mod) {
+                                    if (m.quote != null) WaQuote(m.quote, m.outgoing, Modifier.fillMaxWidth())
+                                    if (m.quote != null && hasMedia) Spacer(Modifier.height(11.px))
+                                    if (hasMedia) WaMediaHeader(m, overlay)
+                                }
+                            }
+                        } else null
+                        Box(Modifier.background(if (m.outgoing) p.outgoing else p.incoming, WaBubbleShape(m.outgoing, m.tail))) {
+                            when {
+                                isCall -> WaCallBody(m)
+                                isVoice -> WaVoiceBody(m)
+                                else -> WaTextBubbleBody(
+                                    text = if (m.kind == "FILE") "" else m.text,
+                                    outgoing = m.outgoing,
+                                    header = header,
+                                    overlayMeta = overlay,
+                                    meta = { mod ->
+                                        WaMeta(
+                                            m.time, m.edited, m.outgoing, m.status, mod,
+                                            colorOverride = if (overlay) OverlayMetaColor else null
+                                        )
+                                    }
                                 )
                             }
+                        }
+                    }
+                    if (m.reactions.isNotEmpty()) {
+                        WaReactionChip(
+                            m.reactions,
+                            Modifier
+                                .align(if (m.outgoing) Alignment.BottomEnd else Alignment.BottomStart)
+                                .offset(x = if (m.outgoing) (-23.5).px else 23.5.px, y = 57.5.px)
                         )
                     }
                 }
-                if (m.reactions.isNotEmpty()) {
-                    WaReactionChip(
-                        m.reactions,
-                        Modifier
-                            .align(if (m.outgoing) Alignment.BottomEnd else Alignment.BottomStart)
-                            .offset(x = if (m.outgoing) (-23.5).px else 23.5.px, y = 57.5.px)
-                    )
-                }
+                if (m.reactions.isNotEmpty()) Spacer(Modifier.height(66.px))
             }
-            if (m.reactions.isNotEmpty()) Spacer(Modifier.height(66.px))
         }
     }
 }
