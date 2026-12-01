@@ -398,7 +398,7 @@ private fun ColumnScope.GiphyResultsGrid(
         items(items, key = { it.id }) { item ->
             LaunchedEffect(item.id) { GiphyApi.track(context, item.analyticsOnLoad) }
             AsyncImage(
-                model = item.previewUrl,
+                model = item.mediaUrl,
                 imageLoader = WaAnimatedImageLoader.get(context),
                 contentDescription = item.title,
                 contentScale = if (stickerMode) ContentScale.Fit else ContentScale.Crop,

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -455,7 +456,12 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
         "IMAGE", "VIDEO", "GIF" -> Box(
             Modifier
                 .width(676.px)
-                .height(845.px)
+                .then(
+                    if (m.kind == "GIF") {
+                        val ratio = m.extra.substringBefore('|').toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.55f, 2.2f) ?: 1.25f
+                        Modifier.aspectRatio(ratio)
+                    } else Modifier.height(845.px)
+                )
                 .clip(RoundedCornerShape(16.5.px))
                 .background(p.quoteIncoming)
         ) {
@@ -464,7 +470,7 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                     model = m.attachmentUri,
                     imageLoader = WaAnimatedImageLoader.get(context),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (m.kind == "GIF") ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
             }
