@@ -108,6 +108,9 @@ import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.importer.ChatLocalBackupScheduler
+import com.sirrlevi.whatsupp.media.GiphyApi
+import com.sirrlevi.whatsupp.media.StickerCutoutMaker
+import com.sirrlevi.whatsupp.ui.WaMediaPickerSheet
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.WaEmojiText
@@ -705,10 +708,39 @@ internal fun ChatScreen(
     var showChatMenu by remember { mutableStateOf(false) }
     var showSearchMessages by remember { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
+    var isCreatingSticker by remember { mutableStateOf(false) }
     var showReactionEmojiPicker by remember { mutableStateOf(false) }
     var reactionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val stickerPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { photoUri ->
+        if (photoUri != null) {
+            scope.launch {
+                isCreatingSticker = true
+                try {
+                    val file = StickerCutoutMaker.create(context, photoUri)
+                    database.messageDao().insert(
+                        MessageEntity(
+                            id = UUID.randomUUID().toString(),
+                            contactId = contact.id,
+                            kind = "STICKER",
+                            attachmentUri = Uri.fromFile(file).toString(),
+                            outgoing = !sendAsContact,
+                            timestamp = System.currentTimeMillis(),
+                            status = "READ",
+                            extra = "1.0"
+                        )
+                    )
+                    ChatLocalBackupScheduler.schedule(context, database)
+                    onNotify("Cutout sticker created and added to this chat")
+                } catch (failure: Exception) {
+                    onNotify("Could not create cutout: ${failure.message ?: "try another photo"}")
+                } finally {
+                    isCreatingSticker = false
+                }
+            }
+        }
+    }
     val wallpaperPreferences = remember(contact.id) {
         context.getSharedPreferences("whatsupp-chat-settings", Context.MODE_PRIVATE)
     }
@@ -1086,7 +1118,73 @@ internal fun ChatScreen(
         )
     }
     if (showEmojiPicker) {
-        WhatsAppEmojiPickerDialog(onDismiss = { showEmojiPicker = false }, onSelect = { emoji -> composer += emoji; showEmojiPicker = false })
+        WaMediaPickerSheet(
+            onDismiss = { showEmojiPicker = false },
+            onEmoji = { emoji -> composer += emoji },
+            onSelectGiphy = { item, isSticker ->
+                showEmojiPicker = false
+                scope.launch {
+                    try {
+                        GiphyApi.track(context, item.analyticsOnClick)
+                        val file = GiphyApi.download(context, item)
+                        database.messageDao().insert(
+                            MessageEntity(
+                                id = UUID.randomUUID().toString(),
+                                contactId = contact.id,
+                                kind = if (isSticker) "STICKER" else "GIF",
+                                attachmentUri = Uri.fromFile(file).toString(),
+                                outgoing = !sendAsContact,
+                                timestamp = System.currentTimeMillis(),
+                                status = "READ",
+                                extra = "${item.aspectRatio}|${item.id}"
+                            )
+                        )
+                        ChatLocalBackupScheduler.schedule(context, database)
+                        GiphyApi.track(context, item.analyticsOnSend)
+                    } catch (failure: Exception) {
+                        onNotify("Could not add this media: ${failure.message ?: "download failed"}")
+                    }
+                }
+            },
+            onUseLocalSticker = { uri ->
+                showEmojiPicker = false
+                scope.launch {
+                    database.messageDao().insert(
+                        MessageEntity(
+                            id = UUID.randomUUID().toString(),
+                            contactId = contact.id,
+                            kind = "STICKER",
+                            attachmentUri = uri,
+                            outgoing = !sendAsContact,
+                            timestamp = System.currentTimeMillis(),
+                            status = "READ",
+                            extra = "1.0"
+                        )
+                    )
+                    ChatLocalBackupScheduler.schedule(context, database)
+                }
+            },
+            onCreateSticker = {
+                showEmojiPicker = false
+                stickerPhotoPicker.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+        )
+    }
+    if (isCreatingSticker) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Creating sticker cutout") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Removing the background on this device…")
+                }
+            },
+            confirmButton = {}
+        )
     }
     if (showReactionEmojiPicker) {
         WhatsAppEmojiPickerDialog(

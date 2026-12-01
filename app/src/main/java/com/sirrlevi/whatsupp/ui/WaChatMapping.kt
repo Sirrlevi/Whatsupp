@@ -62,7 +62,7 @@ internal fun buildChatItems(
                             fromMe = it.outgoing,
                             text = ChatFormatting.quotePreview(it.body, it.kind, it.extra),
                             kind = it.kind,
-                            thumbnailUri = if (it.kind == "IMAGE") it.attachmentUri else null
+                            thumbnailUri = if (it.kind in setOf("IMAGE", "GIF", "STICKER")) it.attachmentUri else null
                         )
                     },
                     tail = !sameRun,

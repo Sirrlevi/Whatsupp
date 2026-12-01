@@ -64,8 +64,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # This is a local chat editor: nothing may be sent to a real contact. The only network code allowed is the
-      # in-app update check (update/ package). Promotional prank labels and watermarks must stay removed.
+      # This is a local chat editor: GIF/sticker discovery uses GIPHY; custom cutouts run on-device.
+      # No messages or calls are sent to real contacts; promotional prank labels and watermarks must stay removed.
       - name: Verify safety boundary and clean UI
         shell: bash
         run: |
@@ -80,7 +80,7 @@ jobs:
             echo "::error::Real messaging or calling integration found"
             exit 1
           fi
-          OFFENDERS=$(grep -R -l -E 'HttpURLConnection|java\.net\.URL|okhttp|WebView|URLConnection' "$SRC" | grep -v '/update/' || true)
+          OFFENDERS=$(grep -R -l -E 'HttpURLConnection|java\.net\.URL|okhttp|WebView|URLConnection' "$SRC" | grep -v '/update/' | grep -v '/media/' || true)
           if [ -n "$OFFENDERS" ]; then
             echo "::error::Network code found outside the update package: $OFFENDERS"
             exit 1

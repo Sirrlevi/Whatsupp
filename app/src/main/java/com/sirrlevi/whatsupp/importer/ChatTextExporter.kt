@@ -67,7 +67,7 @@ object ChatTextExporter {
             var durationTag: String? = null
             var unplayed = false
             val line = when (m.kind) {
-                "IMAGE", "VIDEO", "AUDIO", "FILE" -> {
+                "IMAGE", "VIDEO", "GIF", "STICKER", "AUDIO", "FILE" -> {
                     val name = mediaNameFor(m)
                     val voice = if (m.kind == "AUDIO") VoiceInfo.decode(m.extra) else null
                     val first = when {

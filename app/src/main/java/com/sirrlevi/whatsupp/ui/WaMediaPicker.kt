@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -99,7 +100,6 @@ internal fun WaMediaPickerSheet(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<GiphyMediaItem>>(emptyList()) }
-    var refreshLocal by remember { mutableStateOf(0) }
     var recentEmojis by remember { mutableStateOf(WhatsAppEmojiAssets.readRecent(context)) }
 
     val catalog = rememberWhatsAppEmojiCatalog()
@@ -127,8 +127,11 @@ internal fun WaMediaPickerSheet(
             ?.sortedByDescending { it.lastModified() }
             .orEmpty()
     }
+    var keyRevision by remember { mutableStateOf(0) }
     val section = if (tab == WaMediaTab.STICKER) GiphySection.STICKERS else GiphySection.GIFS
-    val activeKey = if (section == GiphySection.GIFS) gifKey else stickerKey
+    val storedGifKey = remember(context, keyRevision) { GiphyApi.readKey(context, GiphySection.GIFS) }
+    val storedStickerKey = remember(context, keyRevision) { GiphyApi.readKey(context, GiphySection.STICKERS) }
+    val activeKey = if (section == GiphySection.GIFS) storedGifKey else storedStickerKey
 
     LaunchedEffect(tab, search, activeKey) {
         if (tab == WaMediaTab.EMOJI || activeKey.isBlank()) {
@@ -268,6 +271,7 @@ internal fun WaMediaPickerSheet(
                                     onSave = {
                                         GiphyApi.saveKey(context, GiphySection.GIFS, gifKey)
                                         GiphyApi.saveKey(context, GiphySection.STICKERS, stickerKey)
+                                        keyRevision++
                                     }
                                 )
                             } else {
@@ -328,6 +332,7 @@ internal fun WaMediaPickerSheet(
                                     onSave = {
                                         GiphyApi.saveKey(context, GiphySection.GIFS, gifKey)
                                         GiphyApi.saveKey(context, GiphySection.STICKERS, stickerKey)
+                                        keyRevision++
                                     }
                                 )
                             } else {
@@ -357,7 +362,7 @@ internal fun WaMediaPickerSheet(
 }
 
 @Composable
-private fun GiphyResultsGrid(
+private fun ColumnScope.GiphyResultsGrid(
     items: List<GiphyMediaItem>,
     loading: Boolean,
     error: String?,
@@ -408,7 +413,7 @@ private fun GiphyResultsGrid(
 }
 
 @Composable
-private fun GiphyKeySetupPanel(
+private fun ColumnScope.GiphyKeySetupPanel(
     gifKey: String,
     stickerKey: String,
     onGifKey: (String) -> Unit,

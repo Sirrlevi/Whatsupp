@@ -12,6 +12,8 @@ object ChatFormatting {
     fun preview(body: String, kind: String, extra: String = ""): String = when (kind) {
         "IMAGE" -> if (body.isBlank()) "Photo" else "Photo · $body"
         "VIDEO" -> "Video"
+        "GIF" -> "GIF"
+        "STICKER" -> "Sticker"
         "AUDIO" -> voiceLabel(extra)
         "CALL" -> CallInfo.decode(extra).title()
         "NOTICE" -> NoticeInfo.text(body, extra).replace('\n', ' ').trim()
@@ -52,6 +54,8 @@ object ChatFormatting {
     fun quotePreview(body: String, kind: String, extra: String = ""): String = when (kind) {
         "IMAGE" -> body.ifBlank { "Photo" }
         "VIDEO" -> body.ifBlank { "Video" }
+        "GIF" -> body.ifBlank { "GIF" }
+        "STICKER" -> body.ifBlank { "Sticker" }
         "AUDIO" -> voiceLabel(extra)
         "CALL" -> CallInfo.decode(extra).title()
         "NOTICE" -> NoticeInfo.text(body, extra).trim()

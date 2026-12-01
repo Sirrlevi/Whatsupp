@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -224,7 +225,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
     val bar = if (quote.fromMe) p.green else p.purple
     val titleColor = if (quote.fromMe) p.titleMe else p.titleThem
     val bodyColor = if (outgoingBubble) p.quoteTextOutgoing else p.secondary
-    val hasThumb = quote.kind == "IMAGE" && !quote.thumbnailUri.isNullOrBlank()
+    val hasThumb = quote.kind in setOf("IMAGE", "GIF", "STICKER") && !quote.thumbnailUri.isNullOrBlank()
     Box(
         modifier
             .clip(RoundedCornerShape(20.px))
@@ -248,6 +249,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
             val icon = when (quote.kind) {
                 "IMAGE" -> Icons.Outlined.Image
                 "VIDEO" -> Icons.Outlined.Videocam
+                "GIF", "STICKER" -> Icons.Outlined.Image
                 "AUDIO" -> Icons.Outlined.Mic
                 "FILE" -> Icons.Outlined.Description
                 else -> null
@@ -448,8 +450,9 @@ private val OverlayMetaColor = Color(0xFFE9EDEF)
 @Composable
 private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
     val p = LocalWaPalette.current
+    val context = LocalContext.current.applicationContext
     when (m.kind) {
-        "IMAGE", "VIDEO" -> Box(
+        "IMAGE", "VIDEO", "GIF" -> Box(
             Modifier
                 .width(676.px)
                 .height(845.px)
@@ -459,6 +462,7 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
             if (!m.attachmentUri.isNullOrBlank()) {
                 AsyncImage(
                     model = m.attachmentUri,
+                    imageLoader = WaAnimatedImageLoader.get(context),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
@@ -479,6 +483,20 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                         .fillMaxWidth()
                         .height(150.px)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000))))
+                )
+            }
+        }
+        "STICKER" -> Box(
+            Modifier.width(480.px).height(480.px),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!m.attachmentUri.isNullOrBlank()) {
+                AsyncImage(
+                    model = m.attachmentUri,
+                    imageLoader = WaAnimatedImageLoader.get(context),
+                    contentDescription = "Sticker",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(8.px)
                 )
             }
         }
@@ -536,8 +554,8 @@ internal fun WaMessageRow(
     val p = LocalWaPalette.current
     val isCall = m.kind == "CALL"
     val isVoice = m.kind == "AUDIO"
-    val hasMedia = m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "FILE"
-    val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO") && m.text.isBlank() && m.quote == null
+    val hasMedia = m.kind in setOf("IMAGE", "VIDEO", "FILE", "GIF", "STICKER")
+    val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF") && m.text.isBlank() && m.quote == null
     val emojiOnly = !hasMedia && !isCall && !isVoice && m.quote == null && isEmojiOnly(m.text)
 
     // Swipe to reply: the bubble follows the finger to the right, a reply hint appears, and letting go past the
