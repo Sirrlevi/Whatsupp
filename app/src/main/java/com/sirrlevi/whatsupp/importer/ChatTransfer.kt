@@ -6,11 +6,16 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
+import com.sirrlevi.whatsupp.data.ImportHistoryEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -47,11 +52,15 @@ data class ImportResult(
 
 data class RestoreResult(val contacts: Int, val messages: Int)
 
+data class ImportHistoryActionResult(val contactId: String, val sourceName: String, val messageCount: Int)
+
 /** Everything that touches files: reading exports, copying media, writing exports and backups. */
 object ChatTransfer {
     private const val MAX_TEXT_BYTES = 80 * 1024 * 1024
     private const val MEDIA_DIR = "imported-media"
     private const val RESTORED_DIR = "restored-media"
+    private const val LOCAL_BACKUP_DIR = "local-backups"
+    private val localBackupMutex = Mutex()
 
     fun displayName(context: Context, uri: Uri): String? {
         if (uri.scheme == "file") return uri.lastPathSegment
@@ -147,7 +156,7 @@ object ChatTransfer {
         return stored
     }
 
-    /** Puts the parsed chat into [contactId]. With [replace] the contact's older messages are removed first. */
+    /** Imports a batch atomically and records enough state to undo/redo it, including a replaced chat. */
     suspend fun importInto(
         context: Context,
         database: WhatsuppDatabase,
@@ -155,7 +164,6 @@ object ChatTransfer {
         source: ChatSource,
         options: ImportOptions,
         replace: Boolean,
-        /** The lines to import; differs from [ChatSource.parsed] when the person picked another date order. */
         parsed: ParsedExport = source.parsed,
     ): ImportResult = withContext(Dispatchers.IO) {
         val wanted = parsed.messages.mapNotNull { it.attachmentName }.filter { it in source.mediaNames }.toSet()
@@ -165,9 +173,60 @@ object ChatTransfer {
         val plan = ImportPlanner.plan(parsed, contactId, options) { name ->
             files[name]?.let { Uri.fromFile(it).toString() }
         }
-        if (replace) database.messageDao().deleteForContact(contactId)
-        database.messageDao().insertAll(plan.messages)
+        // Never allow an all-skipped import to clear a chat when Replace is selected.
+        if (plan.messages.isEmpty()) throw IllegalArgumentException("No importable messages were found. Existing messages were left untouched.")
+
+        // A full local snapshot is written before any potentially destructive operation.
+        saveLocalBackup(context, database)
+        database.withTransaction {
+            val previous = if (replace) database.messageDao().listForContact(contactId) else emptyList()
+            database.importHistoryDao().clearRedoHistory()
+            if (replace) database.messageDao().deleteForContact(contactId)
+            database.messageDao().insertAll(plan.messages)
+            database.importHistoryDao().insert(
+                ImportHistoryEntity(
+                    id = UUID.randomUUID().toString(),
+                    contactId = contactId,
+                    sourceName = source.fileName ?: source.titleName ?: "Imported chat",
+                    replaceExisting = replace,
+                    previousMessagesJson = ChatBackupCodec.encode(emptyList(), previous, emptyMap()),
+                    importedMessagesJson = ChatBackupCodec.encode(emptyList(), plan.messages, emptyMap())
+                )
+            )
+            database.importHistoryDao().trimHistory()
+        }
+        LocalChatBackupScheduler.schedule(context, database)
         ImportResult(plan.messages.size, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
+    }
+
+    suspend fun undoLastImport(context: Context, database: WhatsuppDatabase): ImportHistoryActionResult = withContext(Dispatchers.IO) {
+        val result = database.withTransaction {
+            val history = database.importHistoryDao().latestApplied()
+                ?: throw IllegalStateException("There is no import to undo.")
+            val imported = ChatBackupCodec.decode(history.importedMessagesJson).messages
+            val previous = ChatBackupCodec.decode(history.previousMessagesJson).messages
+            if (imported.isNotEmpty()) database.messageDao().deleteByIds(imported.map { it.id })
+            if (history.replaceExisting && previous.isNotEmpty()) database.messageDao().insertAll(previous)
+            database.importHistoryDao().markUndone(history.id)
+            ImportHistoryActionResult(history.contactId, history.sourceName, imported.size)
+        }
+        LocalChatBackupScheduler.schedule(context, database)
+        result
+    }
+
+    suspend fun redoLastImport(context: Context, database: WhatsuppDatabase): ImportHistoryActionResult = withContext(Dispatchers.IO) {
+        val result = database.withTransaction {
+            val history = database.importHistoryDao().earliestUndone()
+                ?: throw IllegalStateException("There is no import to redo.")
+            val imported = ChatBackupCodec.decode(history.importedMessagesJson).messages
+            val previous = ChatBackupCodec.decode(history.previousMessagesJson).messages
+            if (history.replaceExisting && previous.isNotEmpty()) database.messageDao().deleteByIds(previous.map { it.id })
+            if (imported.isNotEmpty()) database.messageDao().insertAll(imported)
+            database.importHistoryDao().markApplied(history.id)
+            ImportHistoryActionResult(history.contactId, history.sourceName, imported.size)
+        }
+        LocalChatBackupScheduler.schedule(context, database)
+        result
     }
 
     // ---------------------------------------------------------------- export
@@ -293,6 +352,47 @@ object ChatTransfer {
         }
     }
 
+    /** Returns whether an automatic, on-device backup exists. */
+    fun hasLocalBackup(context: Context, previous: Boolean = false): Boolean =
+        File(context.filesDir, "$LOCAL_BACKUP_DIR/${if (previous) "whatsupp-previous.zip" else "whatsupp-latest.zip"}").isFile
+
+    /** Writes a rolling local backup (latest + previous) including readable media and avatar files. */
+    suspend fun saveLocalBackup(context: Context, database: WhatsuppDatabase): File = withContext(Dispatchers.IO) {
+        localBackupMutex.withLock {
+            val contactsAndMessages = database.withTransaction {
+                database.contactDao().listAll() to database.messageDao().listAll()
+            }
+            val dir = File(context.filesDir, LOCAL_BACKUP_DIR).apply { mkdirs() }
+            val latest = File(dir, "whatsupp-latest.zip")
+            val previous = File(dir, "whatsupp-previous.zip")
+            val staged = File(dir, "whatsupp-staged-${UUID.randomUUID()}.zip")
+            try {
+                FileOutputStream(staged).use { writeBackup(context, it, contactsAndMessages.first, contactsAndMessages.second) }
+                if (latest.exists()) latest.copyTo(previous, overwrite = true)
+                if (latest.exists() && !latest.delete()) throw IOException("Could not rotate the previous local backup.")
+                if (!staged.renameTo(latest)) {
+                    staged.copyTo(latest, overwrite = true)
+                    staged.delete()
+                }
+                latest
+            } finally {
+                if (staged.exists()) staged.delete()
+            }
+        }
+    }
+
+    /** Restores an automatic local snapshot; a temporary copy prevents rotation from overwriting the source. */
+    suspend fun restoreLocalBackup(context: Context, database: WhatsuppDatabase, previous: Boolean = false): RestoreResult {
+        val saved = File(context.filesDir, "$LOCAL_BACKUP_DIR/${if (previous) "whatsupp-previous.zip" else "whatsupp-latest.zip"}")
+        if (!saved.isFile) throw IOException("The requested local backup does not exist.")
+        val staged = File(context.cacheDir, "whatsupp-restore-${UUID.randomUUID()}.zip")
+        return try {
+            saved.copyTo(staged, overwrite = true)
+            restoreBackup(context, database, Uri.fromFile(staged))
+        } finally {
+            staged.delete()
+        }
+    }
     /** Reads a backup made by [exportBackup] / the single-chat backup and merges it into the database. */
     suspend fun restoreBackup(context: Context, database: WhatsuppDatabase, source: Uri): RestoreResult = withContext(Dispatchers.IO) {
         if (!isZip(context, source)) throw IllegalArgumentException("This file is not a Whatsupp backup.")
@@ -326,8 +426,13 @@ object ChatTransfer {
             val file = data.entries["m:${m.id}"]?.let { extracted[it] }
             if (file != null) m.copy(attachmentUri = Uri.fromFile(file).toString()) else m
         }
-        contacts.forEach { database.contactDao().upsert(it) }
-        database.messageDao().insertAll(messages)
+        // Keep the current device state recoverable before merging a restored archive.
+        saveLocalBackup(context, database)
+        database.withTransaction {
+            contacts.forEach { database.contactDao().upsert(it) }
+            database.messageDao().insertAll(messages)
+        }
+        LocalChatBackupScheduler.schedule(context, database)
         RestoreResult(contacts.size, messages.size)
     }
 }

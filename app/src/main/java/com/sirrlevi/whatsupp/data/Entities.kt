@@ -48,3 +48,26 @@ data class MessageEntity(
     val reactions: String = "",
     val isDeleted: Boolean = false
 )
+
+@Entity(
+    tableName = "import_history",
+    foreignKeys = [
+        ForeignKey(
+            entity = ContactEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["contactId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("contactId"), Index("createdAt")]
+)
+data class ImportHistoryEntity(
+    @PrimaryKey val id: String,
+    val contactId: String,
+    val sourceName: String,
+    val replaceExisting: Boolean,
+    val previousMessagesJson: String,
+    val importedMessagesJson: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val undone: Boolean = false
+)

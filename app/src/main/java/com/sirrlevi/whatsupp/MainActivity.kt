@@ -98,6 +98,7 @@ import coil.compose.AsyncImage
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
+import com.sirrlevi.whatsupp.importer.ChatLocalBackupScheduler
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity() {
 private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onSharedChatHandled: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(database) { ChatLocalBackupScheduler.ensure(context, database) }
     val contacts by database.contactDao().observeAll().collectAsState(initial = emptyList())
     var route by remember { mutableStateOf("home") }
     var activeContact by remember { mutableStateOf<ContactEntity?>(null) }
@@ -296,6 +298,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
     fun saveContact(contact: ContactEntity) {
         scope.launch {
             database.contactDao().upsert(contact)
+            ChatLocalBackupScheduler.schedule(context, database)
             showNewContact = false
             editingContact = null
             notify("Contact saved on this device")
@@ -331,7 +334,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                     onAdd = { editingContact = null; showNewContact = true },
                     onOpen = { activeContact = it; route = "chat" },
                     onEdit = { editingContact = it; showNewContact = true },
-                    onDelete = { contact -> scope.launch { database.contactDao().delete(contact.id); notify("Contact deleted") } }
+                    onDelete = { contact -> scope.launch { database.contactDao().delete(contact.id); ChatLocalBackupScheduler.schedule(context, database); notify("Contact deleted") } }
                 )
                 route == "settings" -> SettingsScreen(
                     updateSummary = updateState.summary(),
@@ -356,6 +359,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                         scope.launch {
                             database.messageDao().deleteAll()
                             database.contactDao().deleteAll()
+                            ChatLocalBackupScheduler.schedule(context, database)
                             route = "home"
                             notify("All local Whatsupp data cleared")
                         }
@@ -418,9 +422,9 @@ internal fun HomeScreen(
     var showArchived by remember { mutableStateOf(false) }
     var selectedContact by remember { mutableStateOf<ContactEntity?>(null) }
     val scope = rememberCoroutineScope()
-    val latestMessages by produceState(initialValue = emptyMap<String, MessageEntity?>(), contacts, database) {
-        value = contacts.associate { it.id to database.messageDao().latestForContact(it.id) }
-    }
+    val context = LocalContext.current
+    val latestMessageRows by database.messageDao().observeLatestForAllContacts().collectAsState(initial = emptyList())
+    val latestMessages = remember(latestMessageRows) { latestMessageRows.associateBy { it.contactId } }
     val archivedCount = contacts.count { it.isArchived }
     val visibleContacts = contacts
         .filter { it.isArchived == showArchived }
@@ -582,6 +586,7 @@ internal fun HomeScreen(
                 TextButton(onClick = {
                     scope.launch {
                         database.contactDao().upsert(contact.copy(isArchived = !contact.isArchived))
+                        ChatLocalBackupScheduler.schedule(context, database)
                         onNotify(if (contact.isArchived) "Chat unarchived" else "Chat archived")
                     }
                     selectedContact = null
@@ -736,6 +741,7 @@ internal fun ChatScreen(
                     body = "", kind = mediaKind, attachmentUri = uri.toString(), outgoing = true,
                     timestamp = System.currentTimeMillis(), status = "READ"
                 ))
+                ChatLocalBackupScheduler.schedule(context, database)
                 onNotify(if (mediaKind == "VIDEO") "Video added to this conversation" else "Photo added to this conversation")
             }
         }
@@ -749,6 +755,7 @@ internal fun ChatScreen(
                     body = "", kind = "AUDIO", attachmentUri = uri.toString(), outgoing = true,
                     timestamp = System.currentTimeMillis(), status = "READ"
                 ))
+                ChatLocalBackupScheduler.schedule(context, database)
                 onNotify("Audio file added to this conversation")
             }
         }
@@ -895,6 +902,7 @@ internal fun ChatScreen(
                                             timestamp = System.currentTimeMillis(), status = "READ",
                                             replyToId = replyTarget?.id
                                         ))
+                                        ChatLocalBackupScheduler.schedule(context, database)
                                         composer = ""
                                         replyTarget = null
                                     }
@@ -934,7 +942,7 @@ internal fun ChatScreen(
             initialOutgoing = editorDefaultOutgoing,
             onDismiss = { showMessageEditor = false; editingMessage = null },
             onSave = { edited ->
-                scope.launch { database.messageDao().insert(edited) }
+                scope.launch { database.messageDao().insert(edited); ChatLocalBackupScheduler.schedule(context, database) }
                 showMessageEditor = false
                 editingMessage = null
                 replyTarget = null
@@ -948,6 +956,7 @@ internal fun ChatScreen(
             onSave = { batch ->
                 scope.launch {
                     batch.forEach { database.messageDao().insert(it) }
+                    ChatLocalBackupScheduler.schedule(context, database)
                     onNotify("${batch.size} messages added")
                 }
                 showBatchEditor = false
@@ -961,11 +970,11 @@ internal fun ChatScreen(
             onEdit = { selectedMessage = null; editingMessage = message; showMessageEditor = true },
             onReply = { selectedMessage = null; replyTarget = message },
             onReaction = { emoji ->
-                scope.launch { database.messageDao().update(message.copy(reactions = ChatFormatting.toggleReaction(message.reactions, emoji))) }
+                scope.launch { database.messageDao().update(message.copy(reactions = ChatFormatting.toggleReaction(message.reactions, emoji))); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             },
             onDelete = {
-                scope.launch { database.messageDao().delete(message.id) }
+                scope.launch { database.messageDao().delete(message.id); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             },
             onChangeDetails = {
@@ -974,7 +983,7 @@ internal fun ChatScreen(
                 showMessageEditor = true
             },
             onStatusChange = { status ->
-                scope.launch { database.messageDao().update(message.copy(status = status)) }
+                scope.launch { database.messageDao().update(message.copy(status = status)); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             }
         )
@@ -1338,6 +1347,7 @@ internal fun ContactInfoScreen(
     val attachments = messages.filter { !it.attachmentUri.isNullOrBlank() }
     val media = attachments.filter { it.kind == "IMAGE" }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var notifications by remember(contact.id) { mutableStateOf(contact.notificationsEnabled) }
     var mediaVisible by remember(contact.id) { mutableStateOf(contact.mediaVisibility) }
     var chatLock by remember(contact.id) { mutableStateOf(contact.chatLocked) }
@@ -1347,7 +1357,7 @@ internal fun ContactInfoScreen(
     val waPalette = if (ThemeState.isDark) WaPalettes.Dark else WaPalettes.Light
     var showInfoMenu by remember { mutableStateOf(false) }
     fun saveContact(change: (ContactEntity) -> ContactEntity) {
-        scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(change(it)) } }
+        scope.launch { database.contactDao().getById(contact.id)?.let { database.contactDao().upsert(change(it)); ChatLocalBackupScheduler.schedule(context, database) } }
     }
     CompositionLocalProvider(LocalWaPalette provides waPalette) {
         WaDensityRoot {

@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sirrlevi.whatsupp.data.ContactEntity
+import com.sirrlevi.whatsupp.data.ImportHistoryEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.importer.ChatSource
 import com.sirrlevi.whatsupp.importer.ChatTransfer
@@ -149,9 +151,53 @@ internal class ChatTransferHost(
         }
     }
 
+    private fun undoImport() {
+        scope.launch {
+            busy = "Undoing last import…"
+            try {
+                val result = ChatTransfer.undoLastImport(context, database)
+                notify("Undid ${result.messageCount} imported messages from ${result.sourceName}")
+                database.contactDao().getById(result.contactId)?.let(openChat)
+            } catch (e: Exception) {
+                notify("Undo failed: ${e.message ?: "unknown error"}")
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    private fun redoImport() {
+        scope.launch {
+            busy = "Redoing import…"
+            try {
+                val result = ChatTransfer.redoLastImport(context, database)
+                notify("Redid ${result.messageCount} messages from ${result.sourceName}")
+                database.contactDao().getById(result.contactId)?.let(openChat)
+            } catch (e: Exception) {
+                notify("Redo failed: ${e.message ?: "unknown error"}")
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    private fun restoreLocalBackup(previous: Boolean) {
+        scope.launch {
+            busy = if (previous) "Restoring previous local backup…" else "Restoring local backup…"
+            try {
+                val result = ChatTransfer.restoreLocalBackup(context, database, previous)
+                notify("Restored ${result.messages} messages in ${result.contacts} chats from local backup")
+            } catch (e: Exception) {
+                notify("Local restore failed: ${e.message ?: "unknown error"}")
+            } finally {
+                busy = null
+            }
+        }
+    }
     @Composable
     fun Dialogs() {
-        if (hubOpen) HubDialog()
+        val history by database.importHistoryDao().observeAll().collectAsState(initial = emptyList())
+        if (hubOpen) HubDialog(history)
         if (exportDialog) ExportDialog()
         pendingImport?.let { source ->
             ImportOptionsDialog(source)
@@ -179,8 +225,10 @@ internal class ChatTransferHost(
     }
 
     @Composable
-    private fun HubDialog() {
+    private fun HubDialog(history: List<ImportHistoryEntity>) {
         val preset = presetContact
+        val nextUndo = history.firstOrNull { !it.undone }
+        val nextRedo = history.lastOrNull { it.undone }
         AlertDialog(
             onDismissRequest = { hubOpen = false },
             title = { Text("Import / export chats") },
@@ -203,6 +251,30 @@ internal class ChatTransferHost(
                     ActionRow("Back up all chats", "Save every chat, with ticks, replies and reactions, into one zip.") {
                         hubOpen = false
                         createBackupFile("Whatsupp backup ${SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())}.zip")
+                    }
+                    if (nextUndo != null) {
+                        ActionRow("Undo last import", "Restore the previous chat and remove the imported batch: ${nextUndo.sourceName}") {
+                            hubOpen = false
+                            undoImport()
+                        }
+                    }
+                    if (nextRedo != null) {
+                        ActionRow("Redo import", "Reapply the undone batch: ${nextRedo.sourceName}") {
+                            hubOpen = false
+                            redoImport()
+                        }
+                    }
+                    if (ChatTransfer.hasLocalBackup(context)) {
+                        ActionRow("Restore latest local backup", "Recover the most recent automatic on-device snapshot.") {
+                            hubOpen = false
+                            restoreLocalBackup(previous = false)
+                        }
+                    }
+                    if (ChatTransfer.hasLocalBackup(context, previous = true)) {
+                        ActionRow("Restore previous local backup", "Recover the snapshot from before the latest backup.") {
+                            hubOpen = false
+                            restoreLocalBackup(previous = true)
+                        }
                     }
                 }
             },
