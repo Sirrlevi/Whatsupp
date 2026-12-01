@@ -293,7 +293,7 @@ internal fun WaChatRow(
     Box(modifier.fillMaxWidth().height(ROW_HEIGHT.px).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         avatar(Modifier.offset(x = 33.px, y = 38.5.px).size(132.px).clip(CircleShape))
         Row(Modifier.fillMaxWidth().padding(start = 198.px, end = 46.px)) {
-            BasicText(
+            WaEmojiText(
                 name,
                 style = WaText.listName.copy(color = p.text),
                 maxLines = 1,
@@ -317,7 +317,7 @@ internal fun WaChatRow(
                 )
                 Spacer(Modifier.width(14.px))
             }
-            BasicText(
+            WaEmojiText(
                 preview,
                 style = WaText.listPreview.copy(color = p.muted),
                 maxLines = 1,

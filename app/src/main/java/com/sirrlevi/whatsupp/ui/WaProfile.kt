@@ -60,7 +60,7 @@ internal fun WaProfileTop(
     val p = LocalWaPalette.current
     Box(modifier.fillMaxWidth().height(PROFILE_TOP_HEIGHT.px)) {
         avatar(Modifier.offset(x = 374.5.px, y = 33.px).size(331.px).clip(CircleShape))
-        BasicText(
+        WaEmojiText(
             name,
             style = WaText.profileName.copy(color = p.text, textAlign = TextAlign.Center),
             maxLines = 1,
@@ -76,7 +76,7 @@ internal fun WaProfileTop(
             )
         }
         if (about.isNotBlank()) {
-            BasicText(
+            WaEmojiText(
                 about,
                 style = WaText.profileAbout.copy(color = p.muted, textAlign = TextAlign.Center),
                 maxLines = 1,

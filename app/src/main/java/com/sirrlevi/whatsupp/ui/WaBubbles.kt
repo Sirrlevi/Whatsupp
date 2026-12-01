@@ -225,7 +225,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
                 bottom = 20.px
             )
         ) {
-            BasicText(
+            WaEmojiText(
                 quote.title,
                 style = WaText.quoteTitle.copy(color = titleColor),
                 maxLines = 1,
@@ -242,7 +242,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, contentDescription = null, tint = bodyColor, modifier = Modifier.size(38.px))
                     Spacer(Modifier.width(8.px))
-                    BasicText(
+                    WaEmojiText(
                         quote.text,
                         style = WaText.quoteBody.copy(color = bodyColor),
                         maxLines = 1,
@@ -250,7 +250,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
                     )
                 }
             } else {
-                BasicText(
+                WaEmojiText(
                     quote.text,
                     style = WaText.quoteBody.copy(color = bodyColor),
                     maxLines = 3,
@@ -289,7 +289,7 @@ internal fun WaTextBubbleBody(
         modifier = modifier,
         content = {
             if (header != null) header(Modifier.layoutId("quote"))
-            if (text.isNotEmpty()) BasicText(text, Modifier.layoutId("text"), style = style)
+            if (text.isNotEmpty()) WaEmojiText(text, modifier = Modifier.layoutId("text"), style = style, emojiScale = 1.0f)
             meta(Modifier.layoutId("meta"))
         }
     ) { measurables, constraints ->
@@ -406,7 +406,7 @@ internal fun WaReactionChip(reactions: List<String>, modifier: Modifier = Modifi
     ) {
         reactions.take(3).forEach { emoji ->
             Box(Modifier.size(44.px), contentAlignment = Alignment.Center) {
-                BasicText(emoji, style = WaText.reaction)
+                WaEmojiText(emoji, style = WaText.reaction, emojiScale = 1.0f)
             }
         }
     }
@@ -479,7 +479,7 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
         ) {
             Icon(Icons.Outlined.Description, contentDescription = null, tint = p.secondary, modifier = Modifier.size(72.px))
             Spacer(Modifier.width(24.px))
-            BasicText(
+            WaEmojiText(
                 if (m.text.isBlank()) "Document" else m.text,
                 style = WaText.message.copy(color = p.text),
                 maxLines = 1,
@@ -565,7 +565,7 @@ internal fun WaMessageRow(
             ) {
                 if (emojiOnly) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-                        BasicText(m.text.trim(), style = WaText.emojiLarge)
+                        WaEmojiText(m.text.trim(), style = WaText.emojiLarge, emojiScale = 1.0f)
                         Spacer(Modifier.height(20.px))
                         WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
                     }
