@@ -10,8 +10,8 @@ import android.graphics.Color
 import android.net.Uri
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.subjectsegmentation.SubjectSegmentation
-import com.google.mlkit.vision.subjectsegmentation.SubjectSegmenterOptions
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException

@@ -57,7 +57,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.gif.GifDecoder
+import coil.decode.GifDecoder
 import com.sirrlevi.whatsupp.media.GiphyApi
 import com.sirrlevi.whatsupp.media.GiphyMediaItem
 import com.sirrlevi.whatsupp.media.GiphySection
@@ -121,7 +121,7 @@ internal fun WaMediaPickerSheet(
                 it.unicode.contains(search)
         }
     }
-    val localStickers = remember(context, refreshLocal) {
+    val localStickers = remember(context) {
         File(context.filesDir, "stickers").listFiles()
             ?.filter { it.isFile && it.extension.equals("png", ignoreCase = true) }
             ?.sortedByDescending { it.lastModified() }
