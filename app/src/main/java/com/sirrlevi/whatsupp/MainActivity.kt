@@ -838,7 +838,7 @@ internal fun ChatScreen(
                                 androidx.compose.material3.DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
                                     androidx.compose.material3.DropdownMenuItem(text = { Text("Wallpaper") }, leadingIcon = { Icon(Icons.Default.Wallpaper, null) }, onClick = {
                                         showChatMenu = false
-                                        wallpaperPicker.launch(androidx.activity.compose.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     })
                                     if (!wallpaperUri.isNullOrBlank()) {
                                         androidx.compose.material3.DropdownMenuItem(text = { Text("Remove wallpaper") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
