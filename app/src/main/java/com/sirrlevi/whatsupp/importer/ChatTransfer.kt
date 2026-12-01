@@ -195,7 +195,7 @@ object ChatTransfer {
             )
             database.importHistoryDao().trimHistory()
         }
-        LocalChatBackupScheduler.schedule(context, database)
+        ChatLocalBackupScheduler.schedule(context, database)
         ImportResult(plan.messages.size, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
     }
 
@@ -210,7 +210,7 @@ object ChatTransfer {
             database.importHistoryDao().markUndone(history.id)
             ImportHistoryActionResult(history.contactId, history.sourceName, imported.size)
         }
-        LocalChatBackupScheduler.schedule(context, database)
+        ChatLocalBackupScheduler.schedule(context, database)
         result
     }
 
@@ -225,7 +225,7 @@ object ChatTransfer {
             database.importHistoryDao().markApplied(history.id)
             ImportHistoryActionResult(history.contactId, history.sourceName, imported.size)
         }
-        LocalChatBackupScheduler.schedule(context, database)
+        ChatLocalBackupScheduler.schedule(context, database)
         result
     }
 
@@ -432,7 +432,7 @@ object ChatTransfer {
             contacts.forEach { database.contactDao().upsert(it) }
             database.messageDao().insertAll(messages)
         }
-        LocalChatBackupScheduler.schedule(context, database)
+        ChatLocalBackupScheduler.schedule(context, database)
         RestoreResult(contacts.size, messages.size)
     }
 }
