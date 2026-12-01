@@ -121,14 +121,14 @@ internal fun WaTopBar(
         Column(
             Modifier.align(Alignment.CenterStart).offset(x = 274.8.px).width(440.px)
         ) {
-            BasicText(
+            WaEmojiText(
                 name,
                 style = WaText.topBarName.copy(color = p.text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
-                BasicText(
+                WaEmojiText(
                     subtitle,
                     style = WaText.topBarStatus.copy(color = p.secondary),
                     maxLines = 1,

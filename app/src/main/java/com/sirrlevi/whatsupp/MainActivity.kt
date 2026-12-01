@@ -110,6 +110,8 @@ import com.sirrlevi.whatsupp.data.WhatsuppDatabase
 import com.sirrlevi.whatsupp.importer.ChatLocalBackupScheduler
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
+import com.sirrlevi.whatsupp.ui.WaEmojiText
+import com.sirrlevi.whatsupp.ui.WhatsAppEmojiPickerDialog
 import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Videocam
@@ -592,7 +594,7 @@ internal fun HomeScreen(
     selectedContact?.let { contact ->
         AlertDialog(
             onDismissRequest = { selectedContact = null },
-            title = { Text(contact.name) },
+            title = { WaEmojiText(contact.name, style = MaterialTheme.typography.titleLarge) },
             text = { Text(if (contact.isArchived) "Move this conversation back to your chat list?" else "Move this conversation to Archived?") },
             confirmButton = {
                 TextButton(onClick = {
@@ -662,8 +664,8 @@ private fun ContactsScreen(
                     ContactAvatar(contact, 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(contact.name, color = AppText, fontWeight = FontWeight.SemiBold)
-                        Text(contact.phone.ifBlank { contact.about }, color = AppMuted, fontSize = 12.sp)
+                        WaEmojiText(contact.name, style = MaterialTheme.typography.bodyLarge.copy(color = AppText, fontWeight = FontWeight.SemiBold))
+                        WaEmojiText(contact.phone.ifBlank { contact.about }, style = MaterialTheme.typography.bodySmall.copy(color = AppMuted), emojiScale = 1.0f)
                     }
                     IconButton(onClick = { menuContact = contact }) { Icon(Icons.Default.MoreVert, null, tint = AppMuted) }
                 }
@@ -673,7 +675,7 @@ private fun ContactsScreen(
     menuContact?.let { contact ->
         AlertDialog(
             onDismissRequest = { menuContact = null },
-            title = { Text(contact.name) },
+            title = { WaEmojiText(contact.name, style = MaterialTheme.typography.titleLarge) },
             text = { Text("Edit this local contact or remove it from Whatsupp.") },
             confirmButton = { TextButton(onClick = { menuContact = null; onEdit(contact) }) { Text("Edit") } },
             dismissButton = { Row { TextButton(onClick = { menuContact = null; onDelete(contact) }) { Text("Delete", color = Color(0xFFFF6B6B)) }; TextButton(onClick = { menuContact = null }) { Text("Close") } } }
@@ -703,6 +705,8 @@ internal fun ChatScreen(
     var showChatMenu by remember { mutableStateOf(false) }
     var showSearchMessages by remember { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
+    var showReactionEmojiPicker by remember { mutableStateOf(false) }
+    var reactionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val wallpaperPreferences = remember(contact.id) {
@@ -1035,6 +1039,11 @@ internal fun ChatScreen(
                 scope.launch { database.messageDao().update(message.copy(reactions = ChatFormatting.toggleReaction(message.reactions, emoji))); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             },
+            onPickEmoji = {
+                reactionTarget = message
+                showReactionEmojiPicker = true
+                selectedMessage = null
+            },
             onDelete = {
                 scope.launch { database.messageDao().delete(message.id); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
@@ -1077,7 +1086,22 @@ internal fun ChatScreen(
         )
     }
     if (showEmojiPicker) {
-        EmojiPickerDialog(onDismiss = { showEmojiPicker = false }, onSelect = { emoji -> composer += emoji; showEmojiPicker = false })
+        WhatsAppEmojiPickerDialog(onDismiss = { showEmojiPicker = false }, onSelect = { emoji -> composer += emoji; showEmojiPicker = false })
+    }
+    if (showReactionEmojiPicker) {
+        WhatsAppEmojiPickerDialog(
+            onDismiss = { showReactionEmojiPicker = false; reactionTarget = null },
+            onSelect = { emoji ->
+                reactionTarget?.let { target ->
+                    scope.launch {
+                        database.messageDao().update(target.copy(reactions = ChatFormatting.toggleReaction(target.reactions, emoji)))
+                        ChatLocalBackupScheduler.schedule(context, database)
+                    }
+                }
+                showReactionEmojiPicker = false
+                reactionTarget = null
+            }
+        )
     }
     if (showSearchMessages) {
         SearchMessagesDialog(messages = messages, contactName = contact.name, onDismiss = { showSearchMessages = false })
@@ -1087,7 +1111,7 @@ internal fun ChatScreen(
 @Composable
 private fun MessageActionsDialog(
     message: MessageEntity, onDismiss: () -> Unit, onEdit: () -> Unit,
-    onReply: () -> Unit, onReaction: (String) -> Unit, onDelete: () -> Unit,
+    onReply: () -> Unit, onReaction: (String) -> Unit, onPickEmoji: () -> Unit, onDelete: () -> Unit,
     onChangeDetails: () -> Unit, onStatusChange: (String) -> Unit
 ) {
     val emojis = listOf("❤️", "😂", "👍", "😮", "😢", "🙏", "🔥", "🥹", "💀", "👏", "🤝", "✨")
@@ -1099,9 +1123,10 @@ private fun MessageActionsDialog(
                 Text("React", color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 emojis.chunked(6).forEach { line ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        line.forEach { emoji -> TextButton(onClick = { onReaction(emoji) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(emoji, fontSize = 20.sp) } }
+                        line.forEach { emoji -> TextButton(onClick = { onReaction(emoji) }, contentPadding = PaddingValues(horizontal = 4.dp)) { WaEmojiText(emoji, style = MaterialTheme.typography.titleLarge, emojiScale = 1.0f) } }
                     }
                 }
+                TextButton(onClick = onPickEmoji) { Text("More emojis") }
                 TextButton(onClick = onReply) { Text("Reply") }
                 TextButton(onClick = onEdit) { Text("Edit message") }
                 TextButton(onClick = onChangeDetails) { Text("Edit sender, time, type and attachment") }
@@ -1120,19 +1145,6 @@ private fun MessageActionsDialog(
     )
 }
 
-@Composable
-private fun EmojiPickerDialog(onDismiss: () -> Unit, onSelect: (String) -> Unit) {
-    val emojis = listOf("😀", "😂", "🥹", "😍", "😘", "😎", "😭", "😡", "🤔", "😮", "❤️", "🖤", "🔥", "👍", "👎", "🙏", "💀", "✨", "🥲", "🙃")
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Choose emoji") }, text = {
-        Column {
-            emojis.chunked(5).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    row.forEach { emoji -> TextButton(onClick = { onSelect(emoji) }, contentPadding = PaddingValues(3.dp)) { Text(emoji, fontSize = 23.sp) } }
-                }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
-}
 
 private data class BatchMessageDraft(
     val id: String = UUID.randomUUID().toString(),
@@ -1792,7 +1804,7 @@ private fun SearchMessagesDialog(messages: List<MessageEntity>, contactName: Str
                     items(matches, key = { it.id }) { message ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text("${if (message.outgoing) "You" else contactName} · ${ChatFormatting.time(message.timestamp)}", color = AppAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Text(ChatFormatting.preview(message.body, message.kind, message.extra), color = AppText, fontSize = 13.sp)
+                            WaEmojiText(ChatFormatting.preview(message.body, message.kind, message.extra), style = MaterialTheme.typography.bodyMedium.copy(color = AppText), emojiScale = 1.0f)
                         }
                         Divider(color = Color(0xFF27343A))
                     }

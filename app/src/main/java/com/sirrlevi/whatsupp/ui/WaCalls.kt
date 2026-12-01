@@ -351,7 +351,7 @@ internal fun WaNoticeRow(
                     )
                 )
             } else {
-                BasicText(text, style = WaText.notice.copy(color = color, textAlign = TextAlign.Center))
+                WaEmojiText(text, style = WaText.notice.copy(color = color, textAlign = TextAlign.Center), emojiScale = 1.0f)
             }
         }
     }

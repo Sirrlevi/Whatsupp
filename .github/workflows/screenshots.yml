@@ -54,6 +54,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # The upstream WhatsApp artwork is downloaded at build time, not committed as 70MB of source PNGs.
+      # It is resized into WebP assets and bundled for the in-app emoji renderer.
+      - name: Prepare WhatsApp emoji artwork
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/whatsapp-emoji-source"
+          git clone --depth 1 --filter=blob:none --sparse --branch 2.26.8.72-1 https://github.com/dmlls/whatsapp-emoji-linux.git "$SOURCE"
+          git -C "$SOURCE" sparse-checkout set png/160
+          curl --fail --location --silent --show-error https://unicode.org/Public/17.0.0/emoji/emoji-test.txt -o "$RUNNER_TEMP/emoji-test.txt"
+          python3 -m venv "$RUNNER_TEMP/emoji-venv"
+          "$RUNNER_TEMP/emoji-venv/bin/pip" install --disable-pip-version-check pillow
+          "$RUNNER_TEMP/emoji-venv/bin/python" tools/prepare_whatsapp_emojis.py \
+            --source "$SOURCE/png/160" \
+            --emoji-test "$RUNNER_TEMP/emoji-test.txt" \
+            --dest app/src/main/assets/whatsapp_emoji
+
       # The normal unit tests (everything except the render tests) so a UI branch is checked before it is merged.
       - name: Run unit tests
         id: unit
