@@ -610,7 +610,17 @@ internal fun WaMessageRow(
                         )
                     } else Modifier
                 ) {
-                    if (emojiOnly) {
+                    if (m.kind == "STICKER") {
+                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
+                            WaMediaHeader(m, overlay = false)
+                            Spacer(Modifier.height(7.px))
+                            WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
+                            if (m.reactions.isNotEmpty()) {
+                                Spacer(Modifier.height(5.px))
+                                WaReactionChip(m.reactions)
+                            }
+                        }
+                    } else if (emojiOnly) {
                         Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
                             WaEmojiText(m.text.trim(), style = WaText.emojiLarge, emojiScale = 1.0f)
                             Spacer(Modifier.height(20.px))
