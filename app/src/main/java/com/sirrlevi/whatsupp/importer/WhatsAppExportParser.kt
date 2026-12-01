@@ -236,7 +236,7 @@ object WhatsAppExportParser {
     fun titleFromFileName(fileName: String?): String? {
         if (fileName.isNullOrBlank()) return null
         val base = fileName.substringAfterLast('/').trim()
-        val match = Regex("^(?:WhatsApp|Whatsupp) Chat (?:with|-) (.+?)(?:\\.(?:txt|zip))?(?: \\(\\d+\\))?$", RegexOption.IGNORE_CASE)
+        val match = Regex("^(?:WhatsApp|Whatsupp) Chat (?:with|-) (.+?)(?: \\(\\d+\\))?(?:\\.(?:txt|zip))?$", RegexOption.IGNORE_CASE)
             .find(base) ?: return null
         return match.groupValues[1].trim().ifBlank { null }
     }
