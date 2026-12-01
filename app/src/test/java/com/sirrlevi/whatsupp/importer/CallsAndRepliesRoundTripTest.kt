@@ -47,7 +47,7 @@ class CallsAndRepliesRoundTripTest {
 
     @Test fun exportUsesReadableTags() {
         val text = ChatTextExporter.toText(conversation, "You", "Sam")
-        assertTrue(text, text.contains("You: <Voice call (3 mins)>\n"))
+        assertTrue(text, text.contains("You: <Voice call (3 mins)> <Duration 3:05>\n"))
         assertTrue(text, text.contains("Sam: <Missed video call>\n"))
         assertTrue(text, text.contains("Sam: <Silenced voice call>\n"))
         assertTrue(text, text.contains("You: <Video call (No answer)>\n"))

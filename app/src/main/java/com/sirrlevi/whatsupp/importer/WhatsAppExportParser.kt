@@ -1,6 +1,7 @@
 package com.sirrlevi.whatsupp.importer
 
 import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.CallResult
 import com.sirrlevi.whatsupp.chat.NoticeInfo
 import com.sirrlevi.whatsupp.chat.VoiceInfo
 import java.util.Calendar
@@ -324,7 +325,12 @@ object WhatsAppExportParser {
         }
         val bracket = bracketedLine.matchEntire(text)?.groupValues?.get(1)?.trim()
         val call = if (bracket != null) CallInfo.parseExportLabel(bracket) else CallInfo.parseExportLabel(text)?.takeIf { it.result.isIncomingOnly() }
-        if (call != null) return make("", ExportKind.CALL, extra = call.encode())
+        if (call != null) {
+            // "<Duration 3:05>" gives the exact length that a label such as "3 mins" rounds down.
+            val exact = tags.seconds
+            val full = if (call.result == CallResult.ANSWERED && exact != null) call.copy(seconds = exact) else call
+            return make("", ExportKind.CALL, extra = full.encode())
+        }
         return make(text)
     }
 

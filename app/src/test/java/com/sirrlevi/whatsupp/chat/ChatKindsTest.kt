@@ -37,7 +37,7 @@ class ChatKindsTest {
         assertEquals("1 hr", CallInfo.durationLabel(3600))
         assertEquals("1 hr 5 mins", CallInfo.durationLabel(3900))
         assertEquals("2 hrs 1 min", CallInfo.durationLabel(7260))
-        assertEquals(185, CallInfo.parseDuration("3 mins"))
+        assertEquals(180, CallInfo.parseDuration("3 mins"))
         assertEquals(3900, CallInfo.parseDuration("1 hr 5 mins"))
         assertEquals(45, CallInfo.parseDuration("45 secs"))
         assertEquals(125, CallInfo.parseDuration("2:05"))
@@ -55,7 +55,7 @@ class ChatKindsTest {
 
     @Test fun exportLabelsAreReadBackExactly() {
         val samples = listOf(
-            CallInfo(false, CallResult.ANSWERED, 185),
+            CallInfo(false, CallResult.ANSWERED, 180),
             CallInfo(true, CallResult.ANSWERED, 3900),
             CallInfo(true, CallResult.ANSWERED, 0),
             CallInfo(false, CallResult.MISSED),

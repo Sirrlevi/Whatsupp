@@ -1,6 +1,7 @@
 package com.sirrlevi.whatsupp.importer
 
 import com.sirrlevi.whatsupp.chat.CallInfo
+import com.sirrlevi.whatsupp.chat.CallResult
 import com.sirrlevi.whatsupp.chat.NoticeInfo
 import com.sirrlevi.whatsupp.chat.ReplyRefs
 import com.sirrlevi.whatsupp.chat.VoiceInfo
@@ -16,7 +17,7 @@ import java.util.Locale
  *
  * ```
  * 01/12/2026, 9:41 pm - Sam: Haan dekha <In reply to You: kal milte hain?> <Reactions: 👍 ❤️>
- * 01/12/2026, 9:42 pm - You: <Voice call (3 mins)>
+ * 01/12/2026, 9:42 pm - You: <Voice call (3 mins)> <Duration 3:05>
  * 01/12/2026, 9:43 pm - Sam: <Missed video call>
  * 01/12/2026, 9:44 pm - You: <Voice message (0:42)> <Unplayed>
  * 01/12/2026, 9:45 pm - You: PTT-20261201-WA0001.opus (file attached) <Duration 0:42>
@@ -80,7 +81,14 @@ object ChatTextExporter {
                     if (voice != null && !voice.played) unplayed = true
                     if (m.body.isNotBlank() && m.kind != "FILE") "$first\n${m.body}" else first
                 }
-                "CALL" -> "<${CallInfo.decode(m.extra).forDirection(m.outgoing).exportLabel()}>"
+                "CALL" -> {
+                    val info = CallInfo.decode(m.extra).forDirection(m.outgoing)
+                    // "3 mins" cannot say 3:05, so such calls also carry their exact length.
+                    if (info.result == CallResult.ANSWERED && info.seconds >= 60 && info.seconds % 60 != 0) {
+                        durationTag = "<Duration ${VoiceInfo.clock(info.seconds)}>"
+                    }
+                    "<${info.exportLabel()}>"
+                }
                 else -> m.body
             }
             sb.append(whenText).append(" - ").append(who).append(": ").append(line)
