@@ -331,10 +331,19 @@ internal class ChatTransferHost(
         val people = parsed.participants.map { it.name }
         val titleName = source.titleName
 
-        // Destination: the chat the menu was opened from, else an existing contact that matches the file, else a new one.
-        val matching = remember(source, contacts) {
-            val wanted = listOfNotNull(titleName) + people
-            contacts.firstOrNull { c -> wanted.any { it.equals(c.name, ignoreCase = true) } }
+        // Never match on the current user's own participant name: that name is shared by many exports.
+        // Prefer the WhatsApp filename's contact title, then a unique non-self participant match.
+        val suggestedMe = WhatsAppExportParser.guessMe(parsed.participants, null, titleName)
+        val otherNames = if (suggestedMe != null) parsed.participants.map { it.name }.filterNot { it.equals(suggestedMe, ignoreCase = true) } else emptyList()
+        val matching = remember(source, contacts, parsed.participants) {
+            val titleMatches = contacts.filter { titleName != null && it.name.equals(titleName, ignoreCase = true) }
+            val participantMatches = contacts.filter { c -> otherNames.any { it.equals(c.name, ignoreCase = true) } }
+            when {
+                titleMatches.size == 1 -> titleMatches.single()
+                titleMatches.isNotEmpty() -> null
+                participantMatches.distinctBy { it.id }.size == 1 -> participantMatches.distinctBy { it.id }.single()
+                else -> null
+            }
         }
         var destinationId by remember(source) { mutableStateOf<String?>(preset?.id ?: matching?.id) }
         val destination = contacts.firstOrNull { it.id == destinationId }
@@ -344,9 +353,8 @@ internal class ChatTransferHost(
             )
         }
         val others = people.filter { it != me }
-        var newName by remember(source) { mutableStateOf(titleName ?: others.firstOrNull() ?: "Imported chat") }
+        var newName by remember(source) { mutableStateOf(titleName ?: otherNames.firstOrNull() ?: "Imported chat") }
         var status by remember(source) { mutableStateOf("READ") }
-        var replace by remember(source) { mutableStateOf(false) }
         var keepOmitted by remember(source) { mutableStateOf(false) }
         val dateFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.ENGLISH) }
 
@@ -439,10 +447,6 @@ internal class ChatTransferHost(
                         FilterChip(selected = status == "SENT", onClick = { status = "SENT" }, label = { Text("Sent") })
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Replace the messages already in this chat", Modifier.weight(1f))
-                        Switch(checked = replace, onCheckedChange = { replace = it })
-                    }
                     if (parsed.messages.any { it.omitted || it.attachmentName != null }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Keep a text line for media that is missing", Modifier.weight(1f))
@@ -464,15 +468,19 @@ internal class ChatTransferHost(
                                 ).also { database.contactDao().upsert(it) }
                                 val result = ChatTransfer.importInto(
                                     context, database, target.id, source,
-                                    ImportOptions(me, status, keepOmitted), replace, parsed
+                                    ImportOptions(me, status, keepOmitted), parsed
                                 )
                                 val extra = buildList {
                                     if (result.attachedMedia > 0) add("${result.attachedMedia} media files")
                                     if (result.skippedOmittedMedia > 0) add("${result.skippedOmittedMedia} media lines skipped")
                                 }
                                 notify(
-                                    "Imported ${result.imported} messages into ${target.name}" +
-                                        if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
+                                    if (result.imported == 0) {
+                                        "These messages are already in ${target.name}; nothing was deleted or changed"
+                                    } else {
+                                        "Added ${result.imported} messages to ${target.name}" +
+                                            if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
+                                    }
                                 )
                                 openChat(target)
                             } catch (e: Exception) {

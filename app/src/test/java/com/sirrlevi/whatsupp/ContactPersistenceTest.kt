@@ -15,6 +15,29 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ContactPersistenceTest {
     @Test
+    fun messageHistoryQueryReturnsEveryStoredRowWithoutFixedCountLimit() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, WhatsuppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            database.contactDao().upsert(ContactEntity(id = "large-chat", name = "Large chat"))
+            val allMessages = (0 until 4_000).map { index ->
+                MessageEntity(
+                    id = "large-$index",
+                    contactId = "large-chat",
+                    body = "Message $index",
+                    outgoing = index % 2 == 0,
+                    timestamp = index.toLong()
+                )
+            }
+            database.messageDao().insertAll(allMessages)
+            assertEquals(4_000, database.messageDao().listForContact("large-chat").size)
+        } finally {
+            database.close()
+        }
+    }
+    @Test
     fun updatingContactDetailsDoesNotDeleteItsMessages() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, WhatsuppDatabase::class.java)

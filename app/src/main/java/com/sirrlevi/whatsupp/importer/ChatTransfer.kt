@@ -156,14 +156,17 @@ object ChatTransfer {
         return stored
     }
 
-    /** Imports a batch atomically and records enough state to undo/redo it, including a replaced chat. */
+    /**
+     * Imports by appending only. Existing chat rows are never deleted by a TXT/ZIP import.
+     * Messages already present with the same timestamp, direction, kind and content are skipped,
+     * so importing an overlapping or identical export cannot erase or duplicate the conversation.
+     */
     suspend fun importInto(
         context: Context,
         database: WhatsuppDatabase,
         contactId: String,
         source: ChatSource,
         options: ImportOptions,
-        replace: Boolean,
         parsed: ParsedExport = source.parsed,
     ): ImportResult = withContext(Dispatchers.IO) {
         val wanted = parsed.messages.mapNotNull { it.attachmentName }.filter { it in source.mediaNames }.toSet()
@@ -173,31 +176,45 @@ object ChatTransfer {
         val plan = ImportPlanner.plan(parsed, contactId, options) { name ->
             files[name]?.let { Uri.fromFile(it).toString() }
         }
-        // Never allow an all-skipped import to clear a chat when Replace is selected.
-        if (plan.messages.isEmpty()) throw IllegalArgumentException("No importable messages were found. Existing messages were left untouched.")
+        if (plan.messages.isEmpty()) {
+            return@withContext ImportResult(0, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
+        }
 
-        // A full local snapshot is written before any potentially destructive operation.
+        val existing = database.messageDao().listForContact(contactId)
+        val known = existing.mapTo(HashSet()) { messageFingerprint(it) }
+        val additions = plan.messages.filter { known.add(messageFingerprint(it)) }
+        if (additions.isEmpty()) {
+            return@withContext ImportResult(0, plan.skippedOmittedMedia, plan.skippedEmpty, 0, parsed.systemLines)
+        }
+
+        // Keep a recoverable snapshot and append the new batch in a single database transaction.
         saveLocalBackup(context, database)
         database.withTransaction {
-            val previous = if (replace) database.messageDao().listForContact(contactId) else emptyList()
             database.importHistoryDao().clearRedoHistory()
-            if (replace) database.messageDao().deleteForContact(contactId)
-            database.messageDao().insertAll(plan.messages)
+            database.messageDao().insertAll(additions)
             database.importHistoryDao().insert(
                 ImportHistoryEntity(
                     id = UUID.randomUUID().toString(),
                     contactId = contactId,
                     sourceName = source.fileName ?: source.titleName ?: "Imported chat",
-                    replaceExisting = replace,
-                    previousMessagesJson = ChatBackupCodec.encode(emptyList(), previous, emptyMap()),
-                    importedMessagesJson = ChatBackupCodec.encode(emptyList(), plan.messages, emptyMap())
+                    replaceExisting = false,
+                    previousMessagesJson = ChatBackupCodec.encode(emptyList(), emptyList(), emptyMap()),
+                    importedMessagesJson = ChatBackupCodec.encode(emptyList(), additions, emptyMap())
                 )
             )
             database.importHistoryDao().trimHistory()
         }
         ChatLocalBackupScheduler.schedule(context, database)
-        ImportResult(plan.messages.size, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
+        ImportResult(additions.size, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
     }
+
+    private fun messageFingerprint(message: MessageEntity): String = listOf(
+        message.timestamp.toString(),
+        if (message.outgoing) "out" else "in",
+        message.kind,
+        message.body,
+        message.attachmentUri.orEmpty()
+    ).joinToString("\u001F")
 
     suspend fun undoLastImport(context: Context, database: WhatsuppDatabase): ImportHistoryActionResult = withContext(Dispatchers.IO) {
         val result = database.withTransaction {

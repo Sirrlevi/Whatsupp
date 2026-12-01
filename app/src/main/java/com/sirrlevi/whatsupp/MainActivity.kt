@@ -5,6 +5,7 @@ package com.sirrlevi.whatsupp
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.content.Intent
+import androidx.room.withTransaction
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -684,6 +685,8 @@ internal fun ChatScreen(
     var editorDefaultOutgoing by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var selectedMessageIds by remember(contact.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     var showSearchMessages by remember { mutableStateOf(false) }
@@ -726,6 +729,10 @@ internal fun ChatScreen(
     }
 
     val chatItems = remember(messages, contact.name) { buildChatItems(messages, contact.name) }
+    LaunchedEffect(messages) {
+        val validIds = messages.asSequence().filterNot { it.isDeleted }.map { it.id }.toSet()
+        selectedMessageIds = selectedMessageIds.intersect(validIds)
+    }
     val showJumpToLatest by remember { derivedStateOf { chatItems.isNotEmpty() && listState.canScrollForward } }
     LaunchedEffect(chatItems.size) {
         if (chatItems.isNotEmpty()) listState.animateScrollToItem(chatItems.lastIndex)
@@ -787,66 +794,71 @@ internal fun ChatScreen(
                     }
                 },
                 topBar = {
-                    WaTopBar(
-                        name = contact.name,
-                        subtitle = contact.about.takeIf { it.isNotBlank() && it != "Available" },
-                        onBack = onBack,
-                        onProfile = onProfile,
-                        onVideo = { onNotify("Video calls are not connected in Whatsupp. No call was placed.") },
-                        onCall = { onNotify("Calls are local only. No call was placed.") },
-                        onMore = { showChatMenu = true },
-                        avatar = { mod -> Box(mod) { ContactAvatar(contact, 99.px) } },
-                        menu = {
-                            androidx.compose.material3.DropdownMenu(
-                                expanded = showChatMenu,
-                                onDismissRequest = { showChatMenu = false }
-                            ) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Wallpaper") },
-                                    leadingIcon = { Icon(Icons.Default.Wallpaper, null) },
-                                    onClick = {
-                                        showChatMenu = false
-                                        wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    if (selectedMessageIds.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().height(TOP_BAR_HEIGHT.px).background(waPalette.topBar).padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { selectedMessageIds = emptySet() }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = waPalette.icon)
+                            }
+                            Text("${selectedMessageIds.size} selected", color = waPalette.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                selectedMessageIds = messages.filterNot { it.isDeleted }.mapTo(LinkedHashSet()) { it.id }
+                            }) { Text("Select all", color = waPalette.text) }
+                            TextButton(onClick = {
+                                val selected = messages.filter { it.id in selectedMessageIds }
+                                if (selected.size == 1) {
+                                    selectedMessage = selected.single()
+                                    selectedMessageIds = emptySet()
+                                } else {
+                                    val text = selected.sortedBy { it.timestamp }.joinToString("\n") {
+                                        "${if (it.outgoing) "You" else contact.name}: ${it.body}"
                                     }
-                                )
-                                if (!wallpaperUri.isNullOrBlank()) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Remove wallpaper") },
-                                        leadingIcon = { Icon(Icons.Default.Delete, null) },
-                                        onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Whatsupp messages", text))
+                                    onNotify("Copied ${selected.size} messages")
+                                }
+                            }) { Text(if (selectedMessageIds.size == 1) "More" else "Copy", color = waPalette.text) }
+                            IconButton(onClick = { confirmBulkDelete = true }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete selected messages", tint = Color(0xFFFF7777))
+                            }
+                        }
+                    } else {
+                        WaTopBar(
+                            name = contact.name,
+                            subtitle = contact.about.takeIf { it.isNotBlank() && it != "Available" },
+                            onBack = onBack,
+                            onProfile = onProfile,
+                            onVideo = { onNotify("Video calls are not connected in Whatsupp. No call was placed.") },
+                            onCall = { onNotify("Calls are local only. No call was placed.") },
+                            onMore = { showChatMenu = true },
+                            avatar = { mod -> Box(mod) { ContactAvatar(contact, 99.px) } },
+                            menu = {
+                                androidx.compose.material3.DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Wallpaper") }, leadingIcon = { Icon(Icons.Default.Wallpaper, null) }, onClick = {
+                                        showChatMenu = false
+                                        wallpaperPicker.launch(androidx.activity.compose.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    })
+                                    if (!wallpaperUri.isNullOrBlank()) {
+                                        androidx.compose.material3.DropdownMenuItem(text = { Text("Remove wallpaper") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
                                             showChatMenu = false
                                             wallpaperUri = WallpaperState.defaultUri
                                             wallpaperPreferences.edit().remove("wallpaper_${contact.id}").apply()
                                             onNotify("Default chat wallpaper restored")
-                                        }
-                                    )
-                                }
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Search in chat") },
-                                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                                    onClick = { showChatMenu = false; showSearchMessages = true }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Save chat image") },
-                                    leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
-                                    onClick = {
+                                        })
+                                    }
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Search in chat") }, leadingIcon = { Icon(Icons.Default.Search, null) }, onClick = { showChatMenu = false; showSearchMessages = true })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Save chat image") }, leadingIcon = { Icon(Icons.Default.CameraAlt, null) }, onClick = {
                                         showChatMenu = false
                                         exportLauncher.launch("Whatsupp-${contact.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}-chat.png")
-                                    }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Import / export chat") },
-                                    leadingIcon = { Icon(Icons.Default.SwapVert, null) },
-                                    onClick = { showChatMenu = false; onImportExport() }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Contact info") },
-                                    leadingIcon = { Icon(Icons.Default.Info, null) },
-                                    onClick = { showChatMenu = false; onProfile() }
-                                )
+                                    })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Import / export chat") }, leadingIcon = { Icon(Icons.Default.SwapVert, null) }, onClick = { showChatMenu = false; onImportExport() })
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text("Contact info") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { showChatMenu = false; onProfile() })
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 },
                 list = { listModifier ->
                     if (chatItems.isEmpty()) {
@@ -867,7 +879,16 @@ internal fun ChatScreen(
                         WaMessageList(
                             items = chatItems,
                             state = listState,
-                            onLongClick = { id -> selectedMessage = messages.firstOrNull { it.id == id } },
+                            selectedIds = selectedMessageIds,
+                            onLongClick = { id ->
+                                if (selectedMessageIds.isEmpty()) selectedMessageIds = setOf(id)
+                                else selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+                            },
+                            onClick = { id ->
+                                if (selectedMessageIds.isNotEmpty()) {
+                                    selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+                                }
+                            },
                             modifier = listModifier
                         )
                     }
@@ -987,6 +1008,32 @@ internal fun ChatScreen(
                 scope.launch { database.messageDao().update(message.copy(status = status)); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             }
+        )
+    }
+    if (confirmBulkDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            title = { Text("Delete selected messages?") },
+            text = { Text("Delete ${selectedMessageIds.size} selected messages from this conversation? This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = selectedMessageIds.toList()
+                    confirmBulkDelete = false
+                    selectedMessageIds = emptySet()
+                    scope.launch {
+                        try {
+                            database.withTransaction {
+                                ids.chunked(500).forEach { chunk -> database.messageDao().deleteByIds(chunk) }
+                            }
+                            ChatLocalBackupScheduler.schedule(context, database)
+                            onNotify("Deleted ${ids.size} messages")
+                        } catch (e: Exception) {
+                            onNotify("Could not delete selected messages: ${e.message ?: "unknown error"}")
+                        }
+                    }
+                }) { Text("Delete", color = Color(0xFFFF7777)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") } }
         )
     }
     if (showEmojiPicker) {

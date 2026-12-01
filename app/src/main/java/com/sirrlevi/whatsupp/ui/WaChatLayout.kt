@@ -31,7 +31,9 @@ internal fun WaMessageList(
     items: List<WaChatItem>,
     state: LazyListState,
     onLongClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedIds: Set<String> = emptySet(),
+    onClick: (String) -> Unit = {}
 ) {
     LazyColumn(
         state = state,
@@ -41,7 +43,12 @@ internal fun WaMessageList(
         items(items, key = { it.key }) { item ->
             when (item) {
                 is WaChatItem.Day -> WaDateChip(item.label)
-                is WaChatItem.Msg -> WaMessageRow(item.bubble, onLongClick = { onLongClick(item.bubble.id) })
+                is WaChatItem.Msg -> WaMessageRow(
+                    m = item.bubble,
+                    selected = item.bubble.id in selectedIds,
+                    onClick = { onClick(item.bubble.id) },
+                    onLongClick = { onLongClick(item.bubble.id) }
+                )
             }
         }
     }

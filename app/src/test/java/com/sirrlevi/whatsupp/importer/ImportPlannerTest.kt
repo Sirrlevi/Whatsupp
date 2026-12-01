@@ -88,6 +88,15 @@ class ImportPlannerTest {
         assertEquals("avatars/c.jpg", back.entries["a:c"])
     }
 
+    @Test fun largeExportsAreNotTruncatedByMessageCount() {
+        val export = (0 until 10_000).joinToString("\n") { index ->
+            "5/3/2024, 9:41 pm - Sam: message $index"
+        }
+        val parsed = WhatsAppExportParser.parse(export)
+        val plan = ImportPlanner.plan(parsed, "c1", options())
+        assertEquals(10_000, parsed.messages.size)
+        assertEquals(10_000, plan.messages.size)
+    }
     @Test(expected = IllegalArgumentException::class) fun backupRejectsOtherFiles() {
         ChatBackupCodec.decode("{\"hello\":1}")
     }

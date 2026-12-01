@@ -535,6 +535,8 @@ private fun WaVoiceHeader(m: WaBubble) {
 internal fun WaMessageRow(
     m: WaBubble,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ) {
     val p = LocalWaPalette.current
@@ -544,6 +546,7 @@ internal fun WaMessageRow(
     Box(
         modifier
             .fillMaxWidth()
+            .background(if (selected) p.green.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(18.px))
             .padding(top = m.gapAbove.px)
             .padding(
                 start = if (m.outgoing) 0.px else BUBBLE_SIDE_MARGIN.px,
@@ -553,7 +556,12 @@ internal fun WaMessageRow(
     ) {
         Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
             Box(
-                if (onLongClick != null) Modifier.pointerInput(onLongClick) { detectTapGestures(onLongPress = { onLongClick() }) } else Modifier
+                if (onLongClick != null || onClick != null) Modifier.pointerInput(onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick?.invoke() },
+                        onLongPress = { onLongClick?.invoke() }
+                    )
+                } else Modifier
             ) {
                 if (emojiOnly) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
