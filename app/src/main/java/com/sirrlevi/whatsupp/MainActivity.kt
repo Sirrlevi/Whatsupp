@@ -298,6 +298,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
     fun saveContact(contact: ContactEntity) {
         scope.launch {
             database.contactDao().upsert(contact)
+            if (activeContact?.id == contact.id) activeContact = contact
             ChatLocalBackupScheduler.schedule(context, database)
             showNewContact = false
             editingContact = null

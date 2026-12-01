@@ -16,7 +16,8 @@ object ChatLocalBackupScheduler {
 
     @Synchronized
     fun ensure(context: Context, database: WhatsuppDatabase) {
-        if (!ChatTransfer.hasLocalBackup(context)) schedule(context, database)
+        // Refresh on every app launch in case the process was killed during the previous debounced save.
+        schedule(context, database)
     }
 
     @Synchronized
