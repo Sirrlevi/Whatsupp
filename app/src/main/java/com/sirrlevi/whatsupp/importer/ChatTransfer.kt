@@ -1,6 +1,7 @@
 package com.sirrlevi.whatsupp.importer
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -178,7 +179,7 @@ object ChatTransfer {
             files[name]?.let { Uri.fromFile(it).toString() }
         }
         // Voice notes that came with their sound file but without a "<Duration>" tag: read the length from the file.
-        val plan = rawPlan.copy(messages = rawPlan.messages.map { withVoiceLength(context, it) })
+        val plan = rawPlan.copy(messages = rawPlan.messages.map { withMediaShape(context, withVoiceLength(context, it)) })
         if (plan.messages.isEmpty()) {
             return@withContext ImportResult(0, plan.skippedOmittedMedia, plan.skippedEmpty, plan.attachedMedia, parsed.systemLines)
         }
@@ -244,6 +245,22 @@ object ChatTransfer {
         return message.copy(extra = info.copy(seconds = seconds).encode())
     }
 
+    /** A GIF or sticker that came from a file gets the width/height ratio of that picture, as the bubble needs it. */
+    private fun withMediaShape(context: Context, message: MessageEntity): MessageEntity {
+        if (message.kind != "GIF" && message.kind != "STICKER") return message
+        if (message.extra.isNotBlank()) return message
+        val uri = message.attachmentUri ?: return message
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        } catch (_: Exception) {
+            return message
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return message
+        val ratio = (bounds.outWidth.toFloat() / bounds.outHeight).coerceIn(0.55f, 2.2f)
+        return message.copy(extra = String.format(Locale.US, "%.3f", ratio))
+    }
+
     suspend fun undoLastImport(context: Context, database: WhatsuppDatabase): ImportHistoryActionResult = withContext(Dispatchers.IO) {
         val result = database.withTransaction {
             val history = database.importHistoryDao().latestApplied()
@@ -294,6 +311,8 @@ object ChatTransfer {
             "IMAGE" -> "jpg"
             "VIDEO" -> "mp4"
             "AUDIO" -> "m4a"
+            "STICKER" -> "webp"
+            "GIF" -> "gif"
             else -> "bin"
         }
     }
@@ -310,7 +329,7 @@ object ChatTransfer {
             val name = if (backupStyle) {
                 "media/${m.id}.$ext"
             } else {
-                val prefix = when (m.kind) { "IMAGE" -> "IMG"; "VIDEO" -> "VID"; "AUDIO" -> "PTT"; else -> "DOC" }
+                val prefix = when (m.kind) { "IMAGE" -> "IMG"; "VIDEO" -> "VID"; "AUDIO" -> "PTT"; "STICKER" -> "STK"; "GIF" -> "GIF"; else -> "DOC" }
                 val d = day.format(Date(m.timestamp))
                 val key = "$prefix-$d"
                 val n = (counters[key] ?: 0) + 1

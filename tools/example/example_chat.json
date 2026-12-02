@@ -1,0 +1,30 @@
+{
+  "me": "Alex",
+  "contact": "Maya",
+  "events": [
+    {"t": "2026-03-14 20:41", "type": "notice", "style": "encryption"},
+    {"id": "m1", "t": "2026-03-14 20:42", "from": "contact", "type": "text", "text": "hey, free ho abhi?"},
+    {"id": "m2", "t": "2026-03-14 20:43", "from": "me", "type": "text", "text": "haan bol", "reply": "m1", "status": "seen"},
+    {"t": "2026-03-14 20:43", "from": "me", "type": "text", "text": "kya hua 😄"},
+    {"id": "m3", "t": "2026-03-14 20:45", "from": "contact", "type": "text", "text": "kal ka plan final karna tha\nand ek photo bhi dekh", "reactions": ["👍"]},
+    {"id": "p1", "t": "2026-03-14 20:46", "from": "contact", "type": "image", "file": "media/place.jpg", "text": "yahan chalein?"},
+    {"t": "2026-03-14 20:47", "from": "me", "type": "text", "text": "mast hai", "reply": "p1", "reactions": ["😍", "🔥"]},
+    {"id": "v1", "t": "2026-03-14 20:49", "from": "contact", "type": "voice", "file": "media/note1.opus", "seconds": 7, "played": false},
+    {"t": "2026-03-14 20:52", "from": "me", "type": "voice", "seconds": 23},
+    {"t": "2026-03-14 20:55", "from": "me", "type": "text", "text": "sun, wo wali baat: ab clear h", "reply": "v1", "edited": true},
+    {"t": "2026-03-14 21:02", "from": "contact", "type": "call", "video": false, "result": "answered", "seconds": 185},
+    {"t": "2026-03-14 21:20", "from": "contact", "type": "call", "video": true, "result": "missed"},
+    {"t": "2026-03-14 21:22", "from": "contact", "type": "call", "video": false, "result": "silenced"},
+    {"t": "2026-03-14 21:30", "from": "me", "type": "call", "video": false, "result": "no_answer"},
+    {"t": "2026-03-14 21:31", "from": "me", "type": "call", "video": true, "result": "declined"},
+    {"t": "2026-03-14 21:32", "from": "me", "type": "call", "video": false, "result": "cancelled"},
+    {"t": "2026-03-14 21:40", "from": "me", "type": "call", "video": true, "result": "answered", "seconds": 3725},
+    {"t": "2026-03-14 22:05", "from": "contact", "type": "sticker", "file": "media/sticker1.webp"},
+    {"t": "2026-03-14 22:06", "from": "me", "type": "gif", "file": "media/wave.gif"},
+    {"t": "2026-03-14 22:07", "from": "me", "type": "video", "file": "media/clip.mp4", "text": "ye dekh"},
+    {"t": "2026-03-14 22:09", "from": "contact", "type": "file", "file": "media/plan.pdf"},
+    {"t": "2026-03-14 22:10", "type": "notice", "text": "Maya changed their phone number to a new number"},
+    {"t": "2026-03-14 22:12", "from": "contact", "type": "deleted"},
+    {"t": "2026-03-14 22:13", "from": "me", "type": "text", "text": "ok good night", "status": "sent"}
+  ]
+}

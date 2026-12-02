@@ -88,6 +88,8 @@ object ImportPlanner {
                             ExportKind.IMAGE -> "Photo"
                             ExportKind.VIDEO -> "Video"
                             ExportKind.AUDIO -> "Voice message"
+                            ExportKind.GIF -> "GIF"
+                            ExportKind.STICKER -> "Sticker"
                             else -> "Document"
                         }
                     } else if (m.attachmentName != null) {
@@ -108,6 +110,8 @@ object ImportPlanner {
                                 ExportKind.IMAGE -> "IMAGE"
                                 ExportKind.VIDEO -> "VIDEO"
                                 ExportKind.AUDIO -> "AUDIO"
+                                ExportKind.GIF -> "GIF"
+                                ExportKind.STICKER -> "STICKER"
                                 else -> "FILE"
                             }
                             if (kind == "AUDIO") extra = m.extra

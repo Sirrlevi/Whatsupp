@@ -44,6 +44,7 @@ import com.sirrlevi.whatsupp.importer.ChatSource
 import com.sirrlevi.whatsupp.importer.ChatTransfer
 import com.sirrlevi.whatsupp.importer.DateOrder
 import com.sirrlevi.whatsupp.importer.ExportFormat
+import com.sirrlevi.whatsupp.importer.ExportSummary
 import com.sirrlevi.whatsupp.importer.ImportOptions
 import com.sirrlevi.whatsupp.importer.WhatsAppExportParser
 import kotlinx.coroutines.CoroutineScope
@@ -448,6 +449,11 @@ internal class ChatTransferHost(
                         FilterChip(selected = status == "SENT", onClick = { status = "SENT" }, label = { Text("Sent") })
                     }
 
+                    val summary = remember(parsed, source) { ExportSummary.of(parsed, source.mediaNames, source.isZip) }
+                    Text(summary.describe(), fontSize = 12.sp)
+                    if (summary.missingMedia.isNotEmpty()) {
+                        Text(summary.describeMissing(), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
                     if (parsed.messages.any { it.omitted || it.attachmentName != null }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Keep a text line for media that is missing", Modifier.weight(1f))

@@ -76,10 +76,12 @@ object ChatTextExporter {
                             "$name (file attached)"
                         }
                         voice != null && voice.seconds > 0 -> "<Voice message (${voice.clock()})>"
+                        m.kind == "GIF" -> "<GIF omitted>"
+                        m.kind == "STICKER" -> "<Sticker omitted>"
                         else -> "<Media omitted>"
                     }
                     if (voice != null && !voice.played) unplayed = true
-                    if (m.body.isNotBlank() && m.kind != "FILE") "$first\n${m.body}" else first
+                    if (m.body.isNotBlank() && m.kind != "FILE" && m.kind != "STICKER") "$first\n${m.body}" else first
                 }
                 "CALL" -> {
                     val info = CallInfo.decode(m.extra).forDirection(m.outgoing)

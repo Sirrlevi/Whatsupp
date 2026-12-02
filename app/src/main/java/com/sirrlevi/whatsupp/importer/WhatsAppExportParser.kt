@@ -12,9 +12,9 @@ enum class DateOrder { DAY_FIRST, MONTH_FIRST, YEAR_FIRST }
 
 /**
  * What an exported line turned into: [TEXT], [IMAGE], [VIDEO], [AUDIO] (voice note), [FILE], [CALL] (voice or video
- * call card) and [NOTICE] (centred system text such as the encryption notice).
+ * call card), [NOTICE] (centred system text such as the encryption notice), [GIF] and [STICKER].
  */
-enum class ExportKind { TEXT, IMAGE, VIDEO, AUDIO, FILE, CALL, NOTICE }
+enum class ExportKind { TEXT, IMAGE, VIDEO, AUDIO, FILE, CALL, NOTICE, GIF, STICKER }
 
 data class ExportMessage(
     val timestamp: Long,
@@ -303,7 +303,9 @@ object WhatsAppExportParser {
         }
         if (omittedLine.matches(text)) {
             val kind = when (omittedLine.matchEntire(text)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)) {
-                "image", "sticker", "gif" -> ExportKind.IMAGE
+                "image" -> ExportKind.IMAGE
+                "sticker" -> ExportKind.STICKER
+                "gif" -> ExportKind.GIF
                 "video" -> ExportKind.VIDEO
                 "audio" -> ExportKind.AUDIO
                 "document", "contact card" -> ExportKind.FILE
@@ -335,8 +337,13 @@ object WhatsAppExportParser {
     }
 
     fun kindForFile(name: String): ExportKind {
-        return when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
-            "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" -> ExportKind.IMAGE
+        val leaf = name.substringAfterLast('/').uppercase(Locale.ROOT)
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        // WhatsApp names sticker files "STK-20261201-WA0001.webp"; Whatsupp names GIFs "GIF-20261201-WA0001.gif".
+        if (leaf.startsWith("STK-") && extension in setOf("webp", "png", "gif", "jpg", "jpeg")) return ExportKind.STICKER
+        if (extension == "gif" || (leaf.startsWith("GIF-") && extension in setOf("webp", "png"))) return ExportKind.GIF
+        return when (extension) {
+            "jpg", "jpeg", "png", "webp", "heic", "bmp" -> ExportKind.IMAGE
             "mp4", "3gp", "mkv", "mov", "webm", "avi" -> ExportKind.VIDEO
             "opus", "ogg", "m4a", "aac", "mp3", "amr", "wav", "caf" -> ExportKind.AUDIO
             else -> ExportKind.FILE

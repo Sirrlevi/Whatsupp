@@ -19,6 +19,8 @@ object ReplyRefs {
             }
             "CALL" -> CallInfo.decode(extra).title()
             "NOTICE" -> NoticeInfo.exportText(body, extra)
+            "GIF" -> body.ifBlank { "GIF" }
+            "STICKER" -> body.ifBlank { "Sticker" }
             "FILE" -> body.ifBlank { "Document" }
             else -> body
         }
