@@ -182,6 +182,26 @@ class AppScreenRenderTest {
         }
     }
 
+    @Test
+    fun realHomeScreenWithSelectedChatsDark() {
+        val db = newDatabase()
+        runBlocking {
+            listOf("Alex Morgan", "Sam Taylor", "Riverside Bank", "Office Group").forEachIndexed { i, name ->
+                db.contactDao().upsert(ContactEntity(id = "s$i", name = name, createdAt = today(9, 0)))
+                db.messageDao().insert(MessageEntity("sm$i", "s$i", "Message number $i", outgoing = i % 2 == 0, timestamp = today(22, 49 - i), status = "READ"))
+            }
+        }
+        val contacts = runBlocking { db.contactDao().observeAll().first() }
+        renderScreen("app_home_selected_dark") {
+            HomeScreen(
+                contacts = contacts,
+                database = db,
+                onOpenChat = {}, onNewContact = {}, onManageContacts = {}, onSettings = {}, onNotify = {},
+                initialSelection = setOf("s1", "s3")
+            )
+        }
+    }
+
     private companion object {
         const val WIDTH = 1080
         const val HEIGHT = 2408

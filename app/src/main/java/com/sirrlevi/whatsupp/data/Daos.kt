@@ -24,6 +24,10 @@ interface ContactDao {
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun delete(id: String)
 
+    // Messages and import history of these contacts go with them (ON DELETE CASCADE).
+    @Query("DELETE FROM contacts WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
     @Query("DELETE FROM contacts")
     suspend fun deleteAll()
 
@@ -104,6 +108,9 @@ interface ImportHistoryDao {
 
     @Query("DELETE FROM import_history WHERE undone = 1")
     suspend fun clearRedoHistory()
+
+    @Query("DELETE FROM import_history WHERE contactId = :contactId")
+    suspend fun deleteForContact(contactId: String)
 
     @Query("DELETE FROM import_history WHERE id NOT IN (SELECT id FROM import_history ORDER BY createdAt DESC LIMIT 20)")
     suspend fun trimHistory()
