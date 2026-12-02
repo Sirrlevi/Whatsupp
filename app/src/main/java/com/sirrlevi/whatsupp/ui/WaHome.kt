@@ -28,13 +28,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -113,6 +116,45 @@ internal fun WaHomeHeader(
             Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = p.icon, modifier = Modifier.size(66.px))
         }
         Box(Modifier.align(Alignment.TopEnd)) { menu() }
+    }
+}
+
+/**
+ * App bar while chats are selected in the chat list (long press): back arrow, how many are selected and the buttons
+ * that act on all of them, delete next to archive (or unarchive when the archived list is open).
+ */
+@Composable
+internal fun WaSelectionHeader(
+    count: Int,
+    archiveLabel: String,
+    unarchive: Boolean,
+    onClose: () -> Unit,
+    onDelete: () -> Unit,
+    onArchive: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalWaPalette.current
+    Box(modifier.fillMaxWidth().height(TOP_BAR_HEIGHT.px).background(p.topBar)) {
+        HomeBarButton(65.5f, onClose) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cancel selection", tint = p.icon, modifier = Modifier.size(66.px))
+        }
+        BasicText(
+            count.toString(),
+            style = WaText.archivedTitle.copy(color = p.text),
+            maxLines = 1,
+            modifier = Modifier.offset(x = 143.px).paddingFromBaseline(top = 98.px)
+        )
+        HomeBarButton(786f, onDelete) {
+            Icon(Icons.Outlined.Delete, contentDescription = "Delete chat", tint = p.icon, modifier = Modifier.size(66.px))
+        }
+        HomeBarButton(918f, onArchive) {
+            Icon(
+                if (unarchive) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                contentDescription = archiveLabel,
+                tint = p.icon,
+                modifier = Modifier.size(66.px)
+            )
+        }
     }
 }
 
@@ -287,11 +329,24 @@ internal fun WaChatRow(
     avatar: @Composable (Modifier) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selected: Boolean = false
 ) {
     val p = LocalWaPalette.current
-    Box(modifier.fillMaxWidth().height(ROW_HEIGHT.px).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    Box(
+        modifier.fillMaxWidth().height(ROW_HEIGHT.px)
+            .then(if (selected) Modifier.background(p.green.copy(alpha = 0.16f)) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
         avatar(Modifier.offset(x = 33.px, y = 38.5.px).size(132.px).clip(CircleShape))
+        if (selected) {
+            Box(
+                Modifier.offset(x = 119.px, y = 112.px).size(56.px).background(p.green, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = "Selected", tint = p.onGreen, modifier = Modifier.size(38.px))
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 198.px, end = 46.px)) {
             WaEmojiText(
                 name,

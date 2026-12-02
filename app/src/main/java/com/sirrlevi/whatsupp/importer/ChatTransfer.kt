@@ -59,7 +59,7 @@ data class ImportHistoryActionResult(val contactId: String, val sourceName: Stri
 /** Everything that touches files: reading exports, copying media, writing exports and backups. */
 object ChatTransfer {
     private const val MAX_TEXT_BYTES = 80 * 1024 * 1024
-    private const val MEDIA_DIR = "imported-media"
+    internal const val MEDIA_DIR = "imported-media"
     private const val RESTORED_DIR = "restored-media"
     private const val LOCAL_BACKUP_DIR = "local-backups"
     private val localBackupMutex = Mutex()

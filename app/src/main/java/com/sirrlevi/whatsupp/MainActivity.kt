@@ -104,6 +104,7 @@ import com.sirrlevi.whatsupp.chat.VoiceInfo
 import com.sirrlevi.whatsupp.importer.AudioDuration
 import com.sirrlevi.whatsupp.ui.WaSendAsStrip
 import androidx.compose.material.icons.automirrored.filled.Reply
+import com.sirrlevi.whatsupp.data.ChatCleanup
 import com.sirrlevi.whatsupp.data.ContactEntity
 import com.sirrlevi.whatsupp.data.MessageEntity
 import com.sirrlevi.whatsupp.data.WhatsuppDatabase
@@ -145,6 +146,7 @@ import com.sirrlevi.whatsupp.ui.WaChipRow
 import com.sirrlevi.whatsupp.ui.WaChipSpec
 import com.sirrlevi.whatsupp.ui.WaDefaultAvatar
 import com.sirrlevi.whatsupp.ui.WaHomeHeader
+import com.sirrlevi.whatsupp.ui.WaSelectionHeader
 import com.sirrlevi.whatsupp.ui.WaNewChatFab
 import com.sirrlevi.whatsupp.ui.WaSearchField
 import com.sirrlevi.whatsupp.ui.WaDensityRoot
@@ -351,7 +353,17 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                     onAdd = { editingContact = null; showNewContact = true },
                     onOpen = { activeContact = it; route = "chat" },
                     onEdit = { editingContact = it; showNewContact = true },
-                    onDelete = { contact -> scope.launch { database.contactDao().delete(contact.id); ChatLocalBackupScheduler.schedule(context, database); notify("Contact deleted") } }
+                    onDelete = { contact ->
+                        scope.launch {
+                            ChatCleanup.deleteChats(database, listOf(contact.id))
+                            withContext(Dispatchers.IO) {
+                                ChatCleanup.removeImportedMedia(context, listOf(contact.id))
+                                ChatCleanup.removeChatSettings(context, listOf(contact.id))
+                            }
+                            ChatLocalBackupScheduler.schedule(context, database)
+                            notify("Contact deleted")
+                        }
+                    }
                 )
                 route == "settings" -> SettingsScreen(
                     updateSummary = updateState.summary(),
@@ -430,16 +442,25 @@ internal fun HomeScreen(
     onManageContacts: () -> Unit,
     onSettings: () -> Unit,
     onNotify: (String) -> Unit,
-    onImportExport: () -> Unit = {}
+    onImportExport: () -> Unit = {},
+    /** Chats that start out selected; only the screenshot tests use this. */
+    initialSelection: Set<String> = emptySet()
 ) {
     var tab by remember { mutableStateOf(HomeTab.CHATS) }
     var filter by remember { mutableStateOf("All") }
     var search by remember { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
-    var selectedContact by remember { mutableStateOf<ContactEntity?>(null) }
+    // Chats selected with a long press; while any is selected the app bar offers delete and archive for all of them.
+    var selectedChatIds by remember { mutableStateOf(initialSelection) }
+    var confirmDeleteChats by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    LaunchedEffect(contacts) {
+        val existing = contacts.mapTo(HashSet()) { it.id }
+        if (!existing.containsAll(selectedChatIds)) selectedChatIds = selectedChatIds.intersect(existing)
+    }
+    androidx.activity.compose.BackHandler(enabled = selectedChatIds.isNotEmpty()) { selectedChatIds = emptySet() }
     val latestMessageRows by database.messageDao().observeLatestForAllContacts().collectAsState(initial = emptyList())
     val latestMessages = remember(latestMessageRows) { latestMessageRows.associateBy { it.contactId } }
     val archivedCount = contacts.count { it.isArchived }
@@ -465,7 +486,30 @@ internal fun HomeScreen(
     CompositionLocalProvider(LocalWaPalette provides waPalette) {
         WaDensityRoot {
             Column(Modifier.fillMaxSize().background(waPalette.topBar)) {
-                WaHomeHeader(
+                if (selectedChatIds.isNotEmpty()) WaSelectionHeader(
+                    count = selectedChatIds.size,
+                    archiveLabel = if (showArchived) "Unarchive chat" else "Archive chat",
+                    unarchive = showArchived,
+                    onClose = { selectedChatIds = emptySet() },
+                    onDelete = { confirmDeleteChats = true },
+                    onArchive = {
+                        val targets = contacts.filter { it.id in selectedChatIds }
+                        val archive = !showArchived
+                        selectedChatIds = emptySet()
+                        scope.launch {
+                            targets.forEach { database.contactDao().upsert(it.copy(isArchived = archive)) }
+                            ChatLocalBackupScheduler.schedule(context, database)
+                            onNotify(
+                                when {
+                                    archive && targets.size == 1 -> "Chat archived"
+                                    archive -> "${targets.size} chats archived"
+                                    targets.size == 1 -> "Chat unarchived"
+                                    else -> "${targets.size} chats unarchived"
+                                }
+                            )
+                        }
+                    }
+                ) else WaHomeHeader(
                     title = if (showArchived) "Archived" else "Whatsupp",
                     showBack = showArchived,
                     onBack = { showArchived = false; search = ""; filter = "All" },
@@ -529,7 +573,7 @@ internal fun HomeScreen(
                                     item(key = "archived") {
                                         WaArchivedRow(
                                             count = archivedCount,
-                                            onClick = { showArchived = true; search = ""; filter = "All" }
+                                            onClick = { showArchived = true; search = ""; filter = "All"; selectedChatIds = emptySet() }
                                         )
                                     }
                                 }
@@ -565,8 +609,14 @@ internal fun HomeScreen(
                                             unread = last?.let { !it.outgoing && !it.isDeleted } == true,
                                             pinned = contact.isPinned,
                                             avatar = { mod -> Box(mod) { ContactAvatar(contact, 132.px) } },
-                                            onClick = { onOpenChat(contact) },
-                                            onLongClick = { selectedContact = contact }
+                                            selected = contact.id in selectedChatIds,
+                                            onClick = {
+                                                if (selectedChatIds.isEmpty()) onOpenChat(contact)
+                                                else selectedChatIds = if (contact.id in selectedChatIds) selectedChatIds - contact.id else selectedChatIds + contact.id
+                                            },
+                                            onLongClick = {
+                                                selectedChatIds = if (contact.id in selectedChatIds) selectedChatIds - contact.id else selectedChatIds + contact.id
+                                            }
                                         )
                                     }
                                 }
@@ -577,7 +627,7 @@ internal fun HomeScreen(
                         HomeTab.CALLS -> PlaceholderTab("Calls", "Call history is a local visual record.", Icons.Default.Call, onNotify)
                     }
 
-                    if (tab == HomeTab.CHATS && !showArchived) {
+                    if (tab == HomeTab.CHATS && !showArchived && selectedChatIds.isEmpty()) {
                         WaNewChatFab(
                             onClick = onNewContact,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 46.px, bottom = 46.px)
@@ -588,29 +638,45 @@ internal fun HomeScreen(
                 WaBottomNav(
                     selectedIndex = if (showArchived) -1 else tab.ordinal,
                     chatsBadge = unreadChats,
-                    onSelect = { index -> tab = HomeTab.values()[index]; showArchived = false }
+                    onSelect = { index -> tab = HomeTab.values()[index]; showArchived = false; selectedChatIds = emptySet() }
                 )
             }
         }
     }
 
-    selectedContact?.let { contact ->
-        AlertDialog(
-            onDismissRequest = { selectedContact = null },
-            title = { WaEmojiText(contact.name, style = MaterialTheme.typography.titleLarge) },
-            text = { Text(if (contact.isArchived) "Move this conversation back to your chat list?" else "Move this conversation to Archived?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        database.contactDao().upsert(contact.copy(isArchived = !contact.isArchived))
-                        ChatLocalBackupScheduler.schedule(context, database)
-                        onNotify(if (contact.isArchived) "Chat unarchived" else "Chat archived")
-                    }
-                    selectedContact = null
-                }) { Text(if (contact.isArchived) "Unarchive" else "Archive") }
-            },
-            dismissButton = { TextButton(onClick = { selectedContact = null }) { Text("Cancel") } }
-        )
+    if (confirmDeleteChats) {
+        val doomed = contacts.filter { it.id in selectedChatIds }
+        if (doomed.isEmpty()) {
+            confirmDeleteChats = false
+        } else {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteChats = false },
+                title = { Text(if (doomed.size == 1) "Delete this chat?" else "Delete ${doomed.size} chats?") },
+                text = {
+                    Text(
+                        (if (doomed.size == 1) "The whole conversation with ${doomed.single().name}" else "These conversations") +
+                            " will be removed from this device, with all messages and imported media. This cannot be undone."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val ids = doomed.map { it.id }
+                        confirmDeleteChats = false
+                        selectedChatIds = emptySet()
+                        scope.launch {
+                            ChatCleanup.deleteChats(database, ids)
+                            withContext(Dispatchers.IO) {
+                                ChatCleanup.removeImportedMedia(context, ids)
+                                ChatCleanup.removeChatSettings(context, ids)
+                            }
+                            ChatLocalBackupScheduler.schedule(context, database)
+                            onNotify(if (ids.size == 1) "Chat deleted" else "${ids.size} chats deleted")
+                        }
+                    }) { Text("Delete", color = Color(0xFFFF7777)) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDeleteChats = false }) { Text("Cancel") } }
+            )
+        }
     }
 }
 
@@ -704,6 +770,7 @@ internal fun ChatScreen(
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var selectedMessageIds by remember(contact.id) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+    var confirmClearChat by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     var showSearchMessages by remember { mutableStateOf(false) }
@@ -915,6 +982,11 @@ internal fun ChatScreen(
                                     })
                                     androidx.compose.material3.DropdownMenuItem(text = { Text("Import / export chat") }, leadingIcon = { Icon(Icons.Default.SwapVert, null) }, onClick = { showChatMenu = false; onImportExport() })
                                     androidx.compose.material3.DropdownMenuItem(text = { Text("Contact info") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { showChatMenu = false; onProfile() })
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Clear this chat", color = Color(0xFFFF7777)) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF7777)) },
+                                        onClick = { showChatMenu = false; confirmClearChat = true }
+                                    )
                                 }
                             }
                         )
@@ -1089,6 +1161,27 @@ internal fun ChatScreen(
                 scope.launch { database.messageDao().update(message.copy(status = status)); ChatLocalBackupScheduler.schedule(context, database) }
                 selectedMessage = null
             }
+        )
+    }
+    if (confirmClearChat) {
+        AlertDialog(
+            onDismissRequest = { confirmClearChat = false },
+            title = { Text("Clear this chat?") },
+            text = { Text("Every message with ${contact.name} will be removed and the conversation will be empty. The contact stays. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearChat = false
+                    selectedMessageIds = emptySet()
+                    replyTarget = null
+                    scope.launch {
+                        val removed = ChatCleanup.clearChat(database, contact.id)
+                        withContext(Dispatchers.IO) { ChatCleanup.removeImportedMedia(context, listOf(contact.id)) }
+                        ChatLocalBackupScheduler.schedule(context, database)
+                        onNotify(if (removed == 0) "This chat was already empty" else "Chat cleared")
+                    }
+                }) { Text("Clear chat", color = Color(0xFFFF7777)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearChat = false }) { Text("Cancel") } }
         )
     }
     if (confirmBulkDelete) {
