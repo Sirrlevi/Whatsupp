@@ -1,6 +1,17 @@
 package com.sirrlevi.whatsupp.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -298,11 +309,12 @@ internal fun WaTextBubbleBody(
     header: (@Composable (Modifier) -> Unit)?,
     meta: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
-    overlayMeta: Boolean = false
+    overlayMeta: Boolean = false,
+    textStyle: TextStyle = WaText.message
 ) {
     val p = LocalWaPalette.current
     val measurer = rememberTextMeasurer()
-    val style = WaText.message.copy(color = p.text)
+    val style = textStyle.copy(color = p.text)
     Layout(
         modifier = modifier,
         content = {
@@ -391,20 +403,81 @@ internal fun WaTextBubbleBody(
 
 /** Dark pill used for the time under big emoji and for date labels. */
 @Composable
-internal fun WaPill(label: String, modifier: Modifier = Modifier, tickStatus: String? = null) {
+internal fun WaPill(
+    label: String,
+    modifier: Modifier = Modifier,
+    tickStatus: String? = null,
+    background: Color? = null,
+    textColor: Color? = null,
+    verticalPadding: Float = 18f
+) {
     val p = LocalWaPalette.current
+    val ink = textColor ?: p.metaIncoming
     Row(
         modifier
             .clip(RoundedCornerShape(34.px))
-            .background(p.pill)
-            .padding(horizontal = 22.px, vertical = 18.px),
+            .background(background ?: p.pill)
+            .padding(horizontal = 22.px, vertical = verticalPadding.px),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BasicText(label, style = WaText.time.copy(color = p.metaIncoming), maxLines = 1, softWrap = false)
+        BasicText(label, style = WaText.time.copy(color = ink), maxLines = 1, softWrap = false)
         if (tickStatus != null) {
             Spacer(Modifier.width(12.px))
-            WaTicks(tickStatus, if (tickStatus == "READ") p.tickRead else p.metaIncoming)
+            WaTicks(tickStatus, if (tickStatus == "READ") p.tickRead else ink)
         }
+    }
+}
+
+/** Round quick-forward button that sits beside photos, videos, GIFs and stickers (looks only, nothing is forwarded). */
+@Composable
+internal fun WaForwardButton(modifier: Modifier = Modifier) {
+    val p = LocalWaPalette.current
+    val ink = if (p.forwardCircle.alpha < 1f) Color(0xFF3B4A54) else Color.White
+    Canvas(modifier.size(87.px).background(p.forwardCircle, CircleShape)) {
+        val u = size.width / 350f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        fun pt(x: Float, y: Float) = Offset(c.x + x * u, c.y + y * u)
+        val path = Path().apply {
+            val a = pt(-98f, 68f); moveTo(a.x, a.y)
+            val b = pt(-98f, 28f); lineTo(b.x, b.y)
+            val q = pt(-98f, -12f); val e = pt(-58f, -12f); quadraticBezierTo(q.x, q.y, e.x, e.y)
+            val f = pt(40f, -12f); lineTo(f.x, f.y)
+            for (tipX in floatArrayOf(42f, 97f)) {
+                val t1 = pt(tipX - 62f, -64f); val t = pt(tipX, -12f); val t2 = pt(tipX - 62f, 40f)
+                moveTo(t1.x, t1.y); lineTo(t.x, t.y); lineTo(t2.x, t2.y)
+            }
+        }
+        drawPath(path, ink, style = Stroke(width = 21f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** "This message was deleted" / "You deleted this message" as WhatsApp shows them: stop icon, italic text. */
+internal fun isDeletedPlaceholder(text: String): Boolean =
+    text == "This message was deleted" || text == "You deleted this message"
+
+@Composable
+private fun WaDeletedBody(m: WaBubble) {
+    val p = LocalWaPalette.current
+    val ink = if (m.outgoing) p.metaOutgoing else p.metaIncoming
+    Row(Modifier.height(94.px).padding(start = 26.px, end = 25.px)) {
+        Canvas(Modifier.align(Alignment.CenterVertically).size(55.px)) {
+            val w = 5f * size.width / 55f
+            val r = size.width / 2f - w / 2f
+            val c = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(ink, radius = r, center = c, style = Stroke(width = w))
+            val d = r * 0.7071f
+            drawLine(ink, Offset(c.x - d, c.y - d), Offset(c.x + d, c.y + d), strokeWidth = w, cap = StrokeCap.Round)
+        }
+        Spacer(Modifier.width(19.px))
+        BasicText(
+            m.text,
+            Modifier.align(Alignment.CenterVertically),
+            style = WaText.message.copy(color = ink, fontStyle = FontStyle.Italic),
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(Modifier.width(51.px))
+        WaMeta(m.time, m.edited, m.outgoing, m.status, Modifier.align(Alignment.Bottom).padding(bottom = 11.px))
     }
 }
 
@@ -430,6 +503,19 @@ internal fun WaReactionChip(reactions: List<String>, modifier: Modifier = Modifi
     }
 }
 
+internal fun emojiStyle(text: String): TextStyle {
+    var n = 0
+    var i = 0
+    val t = text.trim()
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        i += Character.charCount(cp)
+        if (cp == 0x200D || cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF || Character.isWhitespace(cp)) continue
+        n++
+    }
+    return when { n <= 1 -> WaText.emojiOne; n == 2 -> WaText.emojiTwo; else -> WaText.emojiThree }
+}
+
 internal fun isEmojiOnly(text: String): Boolean {
     val t = text.trim()
     if (t.isEmpty() || t.length > 24) return false
@@ -446,6 +532,47 @@ internal fun isEmojiOnly(text: String): Boolean {
     return visible in 1..3
 }
 
+/** Width / height of media already seen, so a row has its final height the next time it scrolls into view. */
+private val mediaRatios = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+/** Cheap first guess of a photo's shape from its file header (no pixels are decoded). */
+private fun boundsRatio(context: android.content.Context, uri: String?, kind: String): Float? {
+    if (uri.isNullOrBlank() || kind == "VIDEO") return null
+    return runCatching {
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+        if (options.outWidth > 0 && options.outHeight > 0) options.outWidth.toFloat() / options.outHeight else null
+    }.getOrNull()?.also { mediaRatios[uri] = it }
+}
+
+private val videoFrames = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
+/** First frame of a video (null until it is read), used as the thumbnail in the bubble. */
+@Composable
+private fun rememberVideoFrame(uri: String?): ImageBitmap? {
+    val context = LocalContext.current.applicationContext
+    var frame by remember(uri) { mutableStateOf(uri?.let { videoFrames[it] }) }
+    LaunchedEffect(uri) {
+        if (uri.isNullOrBlank() || frame != null) return@LaunchedEffect
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, android.net.Uri.parse(uri))
+                    retriever.getFrameAtTime(0)?.asImageBitmap()
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()
+        }
+        if (found != null) {
+            videoFrames[uri] = found
+            frame = found
+        }
+    }
+    return frame
+}
+
 private val OverlayMetaColor = Color(0xFFE9EDEF)
 
 /** Photo / video / voice / file block shown at the top of a bubble. */
@@ -454,47 +581,62 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
     val p = LocalWaPalette.current
     val context = LocalContext.current.applicationContext
     when (m.kind) {
-        "IMAGE", "VIDEO", "GIF" -> Box(
-            Modifier
-                .width(676.px)
-                .then(
-                    if (m.kind == "GIF") {
-                        val ratio = m.extra.substringBefore('|').toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.55f, 2.2f) ?: 1.25f
-                        Modifier.aspectRatio(ratio)
-                    } else Modifier.height(845.px)
-                )
-                .clip(RoundedCornerShape(16.5.px))
-                .background(p.quoteIncoming)
-        ) {
-            if (!m.attachmentUri.isNullOrBlank()) {
-                AsyncImage(
-                    model = m.attachmentUri,
-                    imageLoader = WaAnimatedImageLoader.get(context),
-                    contentDescription = null,
-                    contentScale = if (m.kind == "GIF") ContentScale.Fit else ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
+        "IMAGE", "VIDEO", "GIF" -> {
+            val stored = m.extra.substringBefore('|').toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+            val frame = if (m.kind == "VIDEO") rememberVideoFrame(m.attachmentUri) else null
+            val known = remember(m.attachmentUri) { m.attachmentUri?.let { mediaRatios[it] } }
+            var ratio by remember(m.attachmentUri, m.extra) {
+                mutableStateOf(stored ?: known ?: boundsRatio(context, m.attachmentUri, m.kind) ?: 0.75f)
             }
-            if (m.kind == "VIDEO") {
-                Box(
-                    Modifier.align(Alignment.Center).size(150.px).background(Color(0x99000000), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(96.px))
+            if (frame != null) ratio = frame.width.toFloat() / frame.height
+            val shown = ratio.coerceIn(0.45f, 2.2f)
+            Box(
+                Modifier
+                    .width(min(676f, 896f * shown).px)
+                    .aspectRatio(shown)
+                    .clip(RoundedCornerShape(16.5.px))
+                    .background(p.quoteIncoming)
+            ) {
+                if (frame != null) {
+                    Image(frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                } else if (!m.attachmentUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = m.attachmentUri,
+                        imageLoader = WaAnimatedImageLoader.get(context),
+                        contentDescription = null,
+                        contentScale = if (m.kind == "GIF") ContentScale.Fit else ContentScale.Crop,
+                        onSuccess = { ok ->
+                            val d = ok.result.drawable
+                            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0 && stored == null) {
+                                val r = d.intrinsicWidth.toFloat() / d.intrinsicHeight
+                                m.attachmentUri?.let { mediaRatios[it] = r }
+                                ratio = r
+                            }
+                        },
+                        modifier = Modifier.matchParentSize()
+                    )
                 }
-            }
-            if (overlay) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(150.px)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000))))
-                )
+                if (m.kind == "VIDEO") {
+                    Box(
+                        Modifier.align(Alignment.Center).size(150.px).background(Color(0x99000000), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(96.px))
+                    }
+                }
+                if (overlay) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(150.px)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000))))
+                    )
+                }
             }
         }
         "STICKER" -> Box(
-            Modifier.width(480.px).height(480.px),
+            Modifier.width(354.px).height(354.px),
             contentAlignment = Alignment.Center
         ) {
             if (!m.attachmentUri.isNullOrBlank()) {
@@ -503,7 +645,7 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                     imageLoader = WaAnimatedImageLoader.get(context),
                     contentDescription = "Sticker",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(8.px)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
@@ -609,6 +751,12 @@ internal fun WaMessageRow(
             contentAlignment = if (m.outgoing) Alignment.TopEnd else Alignment.TopStart
         ) {
             Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
+                val forwardable = m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF" || m.kind == "STICKER"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (forwardable && m.outgoing) {
+                    WaForwardButton()
+                    Spacer(Modifier.width(24.px))
+                }
                 Box(
                     if (onLongClick != null || onClick != null) Modifier.pointerInput(onClick, onLongClick) {
                         detectTapGestures(
@@ -620,18 +768,13 @@ internal fun WaMessageRow(
                     if (m.kind == "STICKER") {
                         Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
                             WaMediaHeader(m, overlay = false)
-                            Spacer(Modifier.height(7.px))
-                            WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
-                            if (m.reactions.isNotEmpty()) {
-                                Spacer(Modifier.height(5.px))
-                                WaReactionChip(m.reactions)
-                            }
-                        }
-                    } else if (emojiOnly) {
-                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-                            WaEmojiText(m.text.trim(), style = WaText.emojiLarge, emojiScale = 1.0f)
-                            Spacer(Modifier.height(20.px))
-                            WaPill(m.time, tickStatus = if (m.outgoing) m.status else null)
+                            WaPill(
+                                m.time,
+                                tickStatus = if (m.outgoing) m.status else null,
+                                background = if (m.outgoing) p.outgoing else p.incoming,
+                                textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
+                                verticalPadding = 21f
+                            )
                         }
                     } else {
                         val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || hasMedia) {
@@ -647,8 +790,10 @@ internal fun WaMessageRow(
                             when {
                                 isCall -> WaCallBody(m)
                                 isVoice -> WaVoiceBody(m)
+                                m.kind == "TEXT" && m.quote == null && isDeletedPlaceholder(m.text) -> WaDeletedBody(m)
                                 else -> WaTextBubbleBody(
                                     text = if (m.kind == "FILE") "" else m.text,
+                                    textStyle = if (emojiOnly) emojiStyle(m.text) else WaText.message,
                                     outgoing = m.outgoing,
                                     header = header,
                                     overlayMeta = overlay,
@@ -670,6 +815,11 @@ internal fun WaMessageRow(
                                 .offset(x = if (m.outgoing) (-23.5).px else 23.5.px, y = 57.5.px)
                         )
                     }
+                }
+                if (forwardable && !m.outgoing) {
+                    Spacer(Modifier.width(24.px))
+                    WaForwardButton()
+                }
                 }
                 if (m.reactions.isNotEmpty()) Spacer(Modifier.height(66.px))
             }

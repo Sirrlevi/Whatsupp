@@ -99,6 +99,25 @@ private fun CallGlyph(video: Boolean, outgoing: Boolean, tint: Color) {
     }
 }
 
+/** Missed / silenced video call: a filled camera with the "missed" arrow cut out of it, as in the real app. */
+@Composable
+private fun MissedVideoGlyph(tint: Color, cut: Color) {
+    Canvas(Modifier.size(50.px, 33.px)) {
+        val u = size.width / 50f
+        drawRoundRect(tint, topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(39f * u, 33f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f * u))
+        val lens = Path().apply {
+            moveTo(38f * u, 12f * u); lineTo(46f * u, 7.5f * u); lineTo(49f * u, 8.5f * u)
+            lineTo(49f * u, 24.5f * u); lineTo(46f * u, 25.5f * u); lineTo(38f * u, 21f * u); close()
+        }
+        drawPath(lens, tint)
+        val arrow = Path().apply {
+            moveTo(7f * u, 20f * u); lineTo(7f * u, 10.8f * u); lineTo(16.8f * u, 10.8f * u)
+            moveTo(7f * u, 10.8f * u); lineTo(20f * u, 23.3f * u); lineTo(32.5f * u, 10f * u)
+        }
+        drawPath(arrow, cut, style = Stroke(width = 4.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 /** Call card: round icon, "Voice call" / "Missed voice call", the second line, and the time. */
 @Composable
 internal fun WaCallBody(m: WaBubble) {
@@ -118,7 +137,11 @@ internal fun WaCallBody(m: WaBubble) {
         content = {
             Box(Modifier.layoutId("card").background(cardColor, RoundedCornerShape(20.px)))
             Box(Modifier.layoutId("circle").background(circleColor, CircleShape), contentAlignment = Alignment.Center) {
-                CallGlyph(info.video, out, tint)
+                if (info.video && (info.result == CallResult.MISSED || info.result == CallResult.SILENCED)) {
+                    MissedVideoGlyph(tint, cardColor)
+                } else {
+                    CallGlyph(info.video, out, tint)
+                }
             }
             BasicText(
                 info.title(),

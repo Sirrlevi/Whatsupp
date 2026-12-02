@@ -115,6 +115,7 @@ import com.sirrlevi.whatsupp.ui.WaMediaPickerSheet
 import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.WaEmojiText
+import com.sirrlevi.whatsupp.ui.WaMediaViewer
 import com.sirrlevi.whatsupp.ui.WhatsAppEmojiPickerDialog
 import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
 import androidx.compose.material.icons.outlined.Call
@@ -769,6 +770,7 @@ internal fun ChatScreen(
     var editorKind by remember { mutableStateOf("TEXT") }
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var selectedMessageIds by remember(contact.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var viewerMessage by remember(contact.id) { mutableStateOf<MessageEntity?>(null) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var confirmClearChat by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
@@ -1008,6 +1010,16 @@ internal fun ChatScreen(
                             ) { Text("Create first message") }
                         }
                     } else {
+                        viewerMessage?.let { vm ->
+                            WaMediaViewer(
+                                kind = vm.kind,
+                                uri = vm.attachmentUri.orEmpty(),
+                                title = if (vm.outgoing) "You" else contact.name,
+                                subtitle = java.text.SimpleDateFormat("d MMMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(vm.timestamp)),
+                                caption = vm.body,
+                                onDismiss = { viewerMessage = null }
+                            )
+                        }
                         WaMessageList(
                             items = chatItems,
                             state = listState,
@@ -1019,6 +1031,10 @@ internal fun ChatScreen(
                             onClick = { id ->
                                 if (selectedMessageIds.isNotEmpty()) {
                                     selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+                                } else {
+                                    messages.firstOrNull { it.id == id }
+                                        ?.takeIf { it.kind in setOf("IMAGE", "VIDEO", "GIF", "STICKER") && !it.attachmentUri.isNullOrBlank() }
+                                        ?.let { viewerMessage = it }
                                 }
                             },
                             onSwipeReply = { id ->

@@ -63,7 +63,7 @@ object ChatFormatting {
         else -> body.trim().ifBlank { "Message" }
     }
 
-    fun dateLabel(timestamp: Long): String = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(timestamp))
+    fun dateLabel(timestamp: Long): String = SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date(timestamp))
 
     /** Label of the date chip above a day of messages: "Today", "Yesterday", or the full date. */
     fun dayChip(timestamp: Long, now: Long = System.currentTimeMillis()): String {

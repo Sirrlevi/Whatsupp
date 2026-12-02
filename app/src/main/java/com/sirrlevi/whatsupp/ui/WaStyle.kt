@@ -84,6 +84,11 @@ internal class WaPalette(
     val callCircleIncoming: Color,
     val callCircleOutgoing: Color,
     val callRed: Color,
+    /** Rounded date label between days, and its text. */
+    val dateChip: Color,
+    val dateChipText: Color,
+    /** Round quick-forward button beside photos, videos, GIFs and stickers. */
+    val forwardCircle: Color,
     val noticeBg: Color,
     val noticeText: Color,
     val voiceBarIncoming: Color,
@@ -125,9 +130,12 @@ internal object WaPalettes {
         chipSelectedText = Color(0xFFBEE2BF),
         avatarBg = Color(0xFF35271E),
         avatarFg = Color(0xFFDCA686),
-        callCircleIncoming = Color(0xFF2B343B),
+        callCircleIncoming = Color(0xFF343A3F),
         callCircleOutgoing = Color(0xFF2C5648),
-        callRed = Color(0xFFEB6173),
+        callRed = Color(0xFFFB5061),
+        dateChip = Color(0xFF13181C),
+        dateChipText = Color(0xFF8C9699),
+        forwardCircle = Color(0xFF0D1518),
         noticeBg = Color(0xFF212D3B),
         noticeText = Color(0xFFFFD275),
         voiceBarIncoming = Color(0xFF8D9598),
@@ -171,6 +179,9 @@ internal object WaPalettes {
         callCircleIncoming = Color(0xFFE3E7EA),
         callCircleOutgoing = Color(0xFFBDE6B6),
         callRed = Color(0xFFE5484D),
+        dateChip = Color(0xFFFFFFFF),
+        dateChipText = Color(0xFF667781),
+        forwardCircle = Color(0x99FFFFFF),
         noticeBg = Color(0xFFFFEECD),
         noticeText = Color(0xFF54656F),
         voiceBarIncoming = Color(0xFF8696A0),
@@ -208,8 +219,11 @@ internal object WaText {
     val input = style(41f, 48f)
     val rupee = style(36f, 44f, FontWeight.Medium)
     val emojiLarge = style(102f, 120f)
+    val emojiOne = style(100f, 118f)
+    val emojiTwo = style(72f, 86f)
+    val emojiThree = style(60f, 72f)
     val reaction = style(36f, 44f)
-    val dateChip = style(29f, 36f)
+    val dateChip = style(28.5f, 34f, FontWeight.Medium)
     val callTitle = style(33f, 40f, FontWeight.Bold)
     val callSubtitle = style(33f, 40f)
     val notice = style(34.5f, 45f)

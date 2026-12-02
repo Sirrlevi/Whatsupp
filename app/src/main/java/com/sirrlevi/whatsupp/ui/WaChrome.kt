@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -269,8 +270,15 @@ internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = 
 /** Date label between days of messages. */
 @Composable
 internal fun WaDateChip(label: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(68.px), contentAlignment = Alignment.Center) {
-        WaPill(label)
+    val p = LocalWaPalette.current
+    // Rounded label with air above it (the bubble before it must not touch it) and the usual gap below.
+    Box(modifier.fillMaxWidth().padding(top = 30.px), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.height(64.px).clip(RoundedCornerShape(21.px)).background(p.dateChip).padding(horizontal = 24.px),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(label, style = WaText.dateChip.copy(color = p.dateChipText), maxLines = 1, softWrap = false)
+        }
     }
 }
 
