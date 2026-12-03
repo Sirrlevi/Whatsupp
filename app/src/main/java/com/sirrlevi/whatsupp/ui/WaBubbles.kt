@@ -516,6 +516,20 @@ internal fun emojiStyle(text: String): TextStyle {
     return when { n <= 1 -> WaText.emojiOne; n == 2 -> WaText.emojiTwo; else -> WaText.emojiThree }
 }
 
+/** Number of visible emoji in an emoji-only message (joiners, variation selectors and skin tones do not count). */
+internal fun emojiCount(text: String): Int {
+    var n = 0
+    var i = 0
+    val t = text.trim()
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        i += Character.charCount(cp)
+        if (cp == 0x200D || cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF || Character.isWhitespace(cp)) continue
+        n++
+    }
+    return n
+}
+
 internal fun isEmojiOnly(text: String): Boolean {
     val t = text.trim()
     if (t.isEmpty() || t.length > 24) return false
@@ -706,6 +720,8 @@ internal fun WaMessageRow(
     val hasMedia = m.kind in setOf("IMAGE", "VIDEO", "FILE", "GIF", "STICKER")
     val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF") && m.text.isBlank() && m.quote == null
     val emojiOnly = !hasMedia && !isCall && !isVoice && m.quote == null && isEmojiOnly(m.text)
+    // One emoji on its own sits on the wallpaper with no bubble, only the time pill; two or three go in a bubble.
+    val singleEmoji = emojiOnly && emojiCount(m.text) == 1
 
     // Swipe to reply: the bubble follows the finger to the right, a reply hint appears, and letting go past the
     // threshold starts a reply to this message.
@@ -768,6 +784,17 @@ internal fun WaMessageRow(
                     if (m.kind == "STICKER") {
                         Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
                             WaMediaHeader(m, overlay = false)
+                            WaPill(
+                                m.time,
+                                tickStatus = if (m.outgoing) m.status else null,
+                                background = if (m.outgoing) p.outgoing else p.incoming,
+                                textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
+                                verticalPadding = 21f
+                            )
+                        }
+                    } else if (singleEmoji) {
+                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
+                            WaEmojiText(m.text.trim(), style = WaText.emojiOne.copy(color = p.text), emojiScale = 1.0f)
                             WaPill(
                                 m.time,
                                 tickStatus = if (m.outgoing) m.status else null,

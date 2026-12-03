@@ -230,6 +230,8 @@ class ChatRenderTest {
         msg("1", false, "This message was deleted", "6:41 PM", 27.5f, true),
         msg("2", true, "You deleted this message", "6:42 PM", 27.5f, true),
         msg("3", true, "😂", "6:43 PM", 27.5f, true),
+        msg("3b", true, "🗿😭", "6:43 PM", 4f, true),
+        msg("3c", false, "😭", "6:43 PM", 27.5f, true),
         media("4", false, "STICKER", "", "6:44 PM", 27.5f),
         media("5", true, "IMAGE", "", "6:45 PM", 27.5f),
         media("6", false, "IMAGE", "Look at this", "6:46 PM", 27.5f),
