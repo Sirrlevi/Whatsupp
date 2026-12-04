@@ -108,8 +108,10 @@ internal data class WaBubble(
     val gapAbove: Float,
     /** Extra details of calls / voice notes, see `MessageEntity.extra`. */
     val extra: String = "",
-    /** Profile photo of the other person, shown on the far side of their voice notes. */
-    val peerAvatarUri: String? = null
+    /** Contact photo for incoming voice notes. */
+    val peerAvatarUri: String? = null,
+    /** App user photo for outgoing voice notes. */
+    val myAvatarUri: String? = null
 )
 
 internal const val BUBBLE_RADIUS = 27.5f

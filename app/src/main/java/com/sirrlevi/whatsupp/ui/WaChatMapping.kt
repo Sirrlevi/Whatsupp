@@ -16,7 +16,8 @@ internal fun buildChatItems(
     messages: List<MessageEntity>,
     contactName: String,
     now: Long = System.currentTimeMillis(),
-    contactAvatarUri: String? = null
+    contactAvatarUri: String? = null,
+    myAvatarUri: String? = null
 ): List<WaChatItem> {
     val byId = messages.associateBy { it.id }
     val items = ArrayList<WaChatItem>(messages.size + 4)
@@ -68,7 +69,8 @@ internal fun buildChatItems(
                     tail = !sameRun,
                     gapAbove = if (newDay || previous == null) GAP_NEW_RUN else if (sameRun) GAP_SAME_SIDE else GAP_NEW_RUN,
                     extra = message.extra,
-                    peerAvatarUri = contactAvatarUri
+                    peerAvatarUri = contactAvatarUri,
+                    myAvatarUri = myAvatarUri
                 )
             )
         )

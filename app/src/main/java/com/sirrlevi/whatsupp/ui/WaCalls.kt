@@ -235,9 +235,10 @@ internal fun WaVoiceBody(m: WaBubble) {
         Box(Modifier.fillMaxWidth().height(VOICE_H.px)) {
             // avatar
             val avatarMod = Modifier.offset(x = avatarX.px, y = 19.px).size(131.px).clip(CircleShape)
-            if (!out && !m.peerAvatarUri.isNullOrBlank()) {
+            val avatarUri = if (out) m.myAvatarUri else m.peerAvatarUri
+            if (!avatarUri.isNullOrBlank()) {
                 AsyncImage(
-                    model = m.peerAvatarUri,
+                    model = avatarUri,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = avatarMod

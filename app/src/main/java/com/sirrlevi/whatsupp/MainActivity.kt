@@ -276,6 +276,12 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
     var showSettings by remember { mutableStateOf(false) }
     var themeMode by remember { mutableStateOf(ThemeState.mode) }
     var defaultWallpaperUri by remember { mutableStateOf(WallpaperState.defaultUri) }
+    var myAvatarUri by remember {
+        mutableStateOf(
+            context.getSharedPreferences("whatsupp-preferences", Context.MODE_PRIVATE)
+                .getString("my_profile_avatar", null)
+        )
+    }
     var snackbarText by remember { mutableStateOf<String?>(null) }
     val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
     val updateController = remember { UpdateController(context.applicationContext, scope) }
@@ -336,6 +342,7 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                 activeContact != null && route == "chat" -> ChatScreen(
                     contact = activeContact!!,
                     database = database,
+                    myAvatarUri = myAvatarUri,
                     onBack = { route = "home"; activeContact = null },
                     onProfile = { route = "profile" },
                     onImportExport = { transfer.openHub(activeContact) },
@@ -371,6 +378,13 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                     onOpenUpdates = { showUpdateDialog = true },
                     themeMode = themeMode,
                     defaultWallpaperUri = defaultWallpaperUri,
+                    myAvatarUri = myAvatarUri,
+                    onMyAvatarChange = { uri ->
+                        myAvatarUri = uri
+                        val profilePreferences = context.getSharedPreferences("whatsupp-preferences", Context.MODE_PRIVATE)
+                        if (uri.isNullOrBlank()) profilePreferences.edit().remove("my_profile_avatar").apply()
+                        else profilePreferences.edit().putString("my_profile_avatar", uri).apply()
+                    },
                     onThemeModeChange = { selected ->
                         themeMode = selected
                         ThemeState.mode = selected
@@ -756,7 +770,8 @@ private fun ContactsScreen(
 @Composable
 internal fun ChatScreen(
     contact: ContactEntity, database: WhatsuppDatabase, onBack: () -> Unit,
-    onProfile: () -> Unit, onNotify: (String) -> Unit, onImportExport: () -> Unit = {}
+    onProfile: () -> Unit, onNotify: (String) -> Unit, onImportExport: () -> Unit = {},
+    myAvatarUri: String? = null
 ) {
     val scope = rememberCoroutineScope()
     val messages by database.messageDao().observeForContact(contact.id).collectAsState(initial = emptyList())
@@ -845,8 +860,8 @@ internal fun ChatScreen(
         }
     }
 
-    val chatItems = remember(messages, contact.name, contact.avatarUri) {
-        buildChatItems(messages, contact.name, contactAvatarUri = contact.avatarUri)
+    val chatItems = remember(messages, contact.name, contact.avatarUri, myAvatarUri) {
+        buildChatItems(messages, contact.name, contactAvatarUri = contact.avatarUri, myAvatarUri = myAvatarUri)
     }
     LaunchedEffect(messages) {
         val validIds = messages.asSequence().filterNot { it.isDeleted }.map { it.id }.toSet()
@@ -2062,6 +2077,8 @@ private fun SettingsScreen(
     onOpenUpdates: () -> Unit,
     themeMode: String,
     defaultWallpaperUri: String?,
+    myAvatarUri: String?,
+    onMyAvatarChange: (String?) -> Unit,
     onThemeModeChange: (String) -> Unit,
     onDefaultWallpaperChange: (String?) -> Unit,
     onBack: () -> Unit,
@@ -2072,6 +2089,12 @@ private fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showChatsDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val profilePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            onMyAvatarChange(uri.toString())
+        }
+    }
     val defaultWallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -2090,6 +2113,37 @@ private fun SettingsScreen(
                 Column {
                     Text("Whatsupp", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Text("Conversation editor · Local only", color = AppMuted, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth().background(AppSurface, RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(58.dp).clip(CircleShape).background(AppSurface2), contentAlignment = Alignment.Center) {
+                    if (!myAvatarUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = myAvatarUri,
+                            contentDescription = "Your profile photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    } else {
+                        Icon(Icons.Default.AccountCircle, contentDescription = null, tint = AppMuted, modifier = Modifier.size(44.dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("You", color = AppText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (myAvatarUri.isNullOrBlank()) "Set a profile photo for your voice notes" else "Your profile photo", color = AppMuted, fontSize = 12.sp)
+                }
+                TextButton(onClick = {
+                    profilePhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text(if (myAvatarUri.isNullOrBlank()) "Add" else "Change") }
+                if (!myAvatarUri.isNullOrBlank()) {
+                    IconButton(onClick = { onMyAvatarChange(null) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove profile photo", tint = AppMuted)
+                    }
                 }
             }
         }
