@@ -375,7 +375,6 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                 )
                 route == "notifications" -> com.sirrlevi.whatsupp.ui.NotificationSettingsScreen(
                     dark = ThemeState.isDark,
-                    contactNames = contacts.map { it.name },
                     onBack = { route = "settings" },
                     onNotify = ::notify
                 )
