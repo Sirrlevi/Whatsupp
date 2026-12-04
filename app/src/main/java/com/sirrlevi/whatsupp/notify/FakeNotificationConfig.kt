@@ -1,48 +1,35 @@
 package com.sirrlevi.whatsupp.notify
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 
-/** One chat shown in the local demo notification: who "sent" it and the lines (one message per line). */
-data class FakeChat(val name: String, val messages: List<String>)
-
 /**
- * What the Settings → Notifications screen edits. Everything here is local: the notification is posted by this
- * app to this phone only. Nothing is sent to anybody.
+ * What Settings → Notifications edits. The notification is posted by this app to this phone only; nothing is sent.
+ * It reads like a grouped chat notification: "<messageCount> messages from <chatCount> chats".
  */
 data class FakeNotificationConfig(
-    val chats: List<FakeChat> = defaultChats(),
+    val messageCount: Int = 4,
+    val chatCount: Int = 4,
     val delaySeconds: Int = 0,
     /** How old the notification looks: 0 shows "Now". */
     val minutesAgo: Int = 0,
     val sound: Boolean = true,
-    val vibrate: Boolean = true,
-    val showActions: Boolean = true
+    val vibrate: Boolean = true
 ) {
-    val activeChats: List<FakeChat> get() = chats.filter { it.name.isNotBlank() && it.messages.any { m -> m.isNotBlank() } }
-    val totalMessages: Int get() = activeChats.sumOf { c -> c.messages.count { it.isNotBlank() } }
-
-    /** Same wording the real app uses on the grouped notification: "4 messages from 4 chats" / "3 new messages". */
-    fun summaryText(): String = summaryText(totalMessages, activeChats.size)
+    fun summaryText(): String = summaryText(messageCount, chatCount)
 
     companion object {
-        fun summaryText(messages: Int, chats: Int): String = when {
-            messages <= 0 -> ""
-            chats <= 1 -> if (messages == 1) "1 new message" else "$messages new messages"
-            else -> "$messages messages from $chats chats"
-        }
+        const val MAX_COUNT = 99999
 
-        fun defaultChats() = listOf(
-            FakeChat("Mummy", listOf("Khana kha liya")),
-            FakeChat("Rahul", listOf("Bhai kal aa rha h na")),
-            FakeChat("Priya", listOf("Dekh liya?")),
-            FakeChat("College Group", listOf("Kal ka plan kya h"))
-        )
+        /** "4 messages from 4 chats", "1 message from 1 chat", "150 messages from 1 chat". */
+        fun summaryText(messages: Int, chats: Int): String {
+            val m = if (messages == 1) "1 message" else "$messages messages"
+            val c = if (chats == 1) "1 chat" else "$chats chats"
+            return "$m from $c"
+        }
 
         val DELAY_CHOICES = listOf(0, 5, 10, 30, 60, 300)
         val AGE_CHOICES = listOf(0, 1, 5, 30)
-        const val MAX_CHATS = 10
     }
 }
 
@@ -60,34 +47,23 @@ object FakeNotificationStore {
     }
 
     fun toJson(c: FakeNotificationConfig): String = JSONObject().apply {
+        put("messages", c.messageCount)
+        put("chats", c.chatCount)
         put("delay", c.delaySeconds)
         put("ago", c.minutesAgo)
         put("sound", c.sound)
         put("vibrate", c.vibrate)
-        put("actions", c.showActions)
-        put("chats", JSONArray().also { arr ->
-            c.chats.forEach { chat ->
-                arr.put(JSONObject().put("name", chat.name).put("messages", JSONArray(chat.messages)))
-            }
-        })
     }.toString()
 
     fun fromJson(raw: String): FakeNotificationConfig {
         val o = JSONObject(raw)
-        val chats = o.optJSONArray("chats")?.let { arr ->
-            (0 until arr.length()).map { i ->
-                val item = arr.getJSONObject(i)
-                val msgs = item.optJSONArray("messages")
-                FakeChat(item.optString("name"), (0 until (msgs?.length() ?: 0)).map { msgs!!.getString(it) })
-            }
-        } ?: FakeNotificationConfig.defaultChats()
         return FakeNotificationConfig(
-            chats = chats,
+            messageCount = o.optInt("messages", 4).coerceIn(1, FakeNotificationConfig.MAX_COUNT),
+            chatCount = o.optInt("chats", 4).coerceIn(1, FakeNotificationConfig.MAX_COUNT),
             delaySeconds = o.optInt("delay", 0),
             minutesAgo = o.optInt("ago", 0),
             sound = o.optBoolean("sound", true),
-            vibrate = o.optBoolean("vibrate", true),
-            showActions = o.optBoolean("actions", true)
+            vibrate = o.optBoolean("vibrate", true)
         )
     }
 }

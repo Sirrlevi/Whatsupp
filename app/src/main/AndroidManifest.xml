@@ -8,7 +8,7 @@
     <application
         android:allowBackup="false"
         android:label="Whatsupp"
-        android:icon="@drawable/ic_whatsupp"
+        android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Whatsupp"
         android:usesCleartextTraffic="false">

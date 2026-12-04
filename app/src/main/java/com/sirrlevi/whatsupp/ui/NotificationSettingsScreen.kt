@@ -17,15 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +32,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,22 +43,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sirrlevi.whatsupp.notify.FakeChat
 import com.sirrlevi.whatsupp.notify.FakeNotificationConfig
 import com.sirrlevi.whatsupp.notify.FakeNotificationStore
 import com.sirrlevi.whatsupp.notify.FakeNotifier
 
 /**
- * Settings → Notifications: set up a local demo notification (how many chats and messages, who from, how old it looks,
- * sound/vibration, delay) and pop it up on demand. The notification is posted by this app to this phone only.
+ * Settings → Notifications: choose the message count and chat count shown on the demo notification
+ * ("<n> messages from <m> chats"), when it appears, and pop it up on demand. It is posted by this app to this phone only.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationSettingsScreen(
     dark: Boolean,
-    contactNames: List<String>,
     onBack: () -> Unit,
     onNotify: (String) -> Unit
 ) {
@@ -76,17 +70,14 @@ fun NotificationSettingsScreen(
 
     val context = LocalContext.current
     var config by remember { mutableStateOf(FakeNotificationStore.load(context)) }
-    var showContactPicker by remember { mutableStateOf(false) }
+    var messagesText by remember { mutableStateOf(config.messageCount.toString()) }
+    var chatsText by remember { mutableStateOf(config.chatCount.toString()) }
     fun update(next: FakeNotificationConfig) {
         config = next
         FakeNotificationStore.save(context, next)
     }
 
     fun fire(cfg: FakeNotificationConfig) {
-        if (cfg.activeChats.isEmpty()) {
-            onNotify("Add at least one chat with a message")
-            return
-        }
         FakeNotifier.trigger(context, cfg)
         onNotify(if (cfg.delaySeconds > 0) "Notification in ${delayLabel(cfg.delaySeconds)}" else "Notification shown")
     }
@@ -101,22 +92,19 @@ fun NotificationSettingsScreen(
             Text("Notifications", color = text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            // Live preview of the grouped (collapsed) notification text.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card).padding(16.dp)) {
+            // Preview of what will be posted: icon, app name + time, title, count line.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(card).padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(accent))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Whatsupp • ${ageLabel(config.minutesAgo)}", color = muted, fontSize = 12.sp)
+                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF25D366)))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Whatsupp • ${ageLabel(config.minutesAgo)}", color = muted, fontSize = 13.sp)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text("Whatsupp", color = text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(config.summaryText().ifBlank { "Add a chat with a message" }, color = text, fontSize = 15.sp)
+                Text(config.summaryText(), color = text, fontSize = 16.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                "Shown on this phone only. Nothing is sent and the Reply button only closes it.",
-                color = muted, fontSize = 12.sp
-            )
+            Text("Shown on this phone only. Nothing is sent.", color = muted, fontSize = 12.sp)
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
@@ -126,47 +114,46 @@ fun NotificationSettingsScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
                 ) { Text(if (config.delaySeconds > 0) "Show in ${delayLabel(config.delaySeconds)}" else "Show now") }
-                OutlinedButton(onClick = { FakeNotifier.clear(context); onNotify("Notifications cleared") }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { FakeNotifier.clear(context); onNotify("Notification cleared") }, modifier = Modifier.weight(1f)) {
                     Text("Clear", color = text)
                 }
             }
 
-            SectionTitle("Chats (${config.chats.size}/${FakeNotificationConfig.MAX_CHATS})", muted)
-            config.chats.forEachIndexed { index, chat ->
-                Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(card).padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = chat.name,
-                            onValueChange = { v -> update(config.copy(chats = config.chats.toMutableList().also { it[index] = chat.copy(name = v) })) },
-                            label = { Text("Sender / group name") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { update(config.copy(chats = config.chats.toMutableList().also { it.removeAt(index) })) }) {
-                            Icon(Icons.Default.Delete, "Remove chat", tint = muted)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = chat.messages.joinToString("\n"),
-                        onValueChange = { v -> update(config.copy(chats = config.chats.toMutableList().also { it[index] = chat.copy(messages = v.split("\n")) })) },
-                        label = { Text("Messages (one per line)") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    val count = chat.messages.count { it.isNotBlank() }
-                    Text(if (count == 1) "1 message" else "$count messages", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            SectionTitle("Counts", muted)
+            OutlinedTextField(
+                value = messagesText,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(5)
+                    messagesText = digits
+                    digits.toIntOrNull()?.takeIf { it >= 1 }?.let { update(config.copy(messageCount = it)) }
+                },
+                label = { Text("Messages") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 4, 10, 25, 50, 150, 500).forEach { n ->
+                    FilterChip(selected = config.messageCount == n, onClick = { messagesText = n.toString(); update(config.copy(messageCount = n)) }, label = { Text("$n") })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { update(config.copy(chats = config.chats + FakeChat("", listOf("")))) },
-                    enabled = config.chats.size < FakeNotificationConfig.MAX_CHATS
-                ) { Icon(Icons.Default.Add, null, tint = text); Spacer(Modifier.width(6.dp)); Text("Add chat", color = text) }
-                OutlinedButton(
-                    onClick = { showContactPicker = true },
-                    enabled = config.chats.size < FakeNotificationConfig.MAX_CHATS && contactNames.isNotEmpty()
-                ) { Text("From contacts", color = text) }
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = chatsText,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(5)
+                    chatsText = digits
+                    digits.toIntOrNull()?.takeIf { it >= 1 }?.let { update(config.copy(chatCount = it)) }
+                },
+                label = { Text("From chats") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3, 4, 5, 10, 20).forEach { n ->
+                    FilterChip(selected = config.chatCount == n, onClick = { chatsText = n.toString(); update(config.copy(chatCount = n)) }, label = { Text("$n") })
+                }
             }
 
             SectionTitle("When", muted)
@@ -187,35 +174,12 @@ fun NotificationSettingsScreen(
             SectionTitle("Style", muted)
             ToggleRow("Sound", config.sound, text) { update(config.copy(sound = it)) }
             ToggleRow("Vibrate", config.vibrate, text) { update(config.copy(vibrate = it)) }
-            ToggleRow("Mark as read and Reply buttons", config.showActions, text) { update(config.copy(showActions = it)) }
             Text(
                 "Sound and vibration can also be changed in the phone's own settings for this app (Messages channel).",
                 color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(Modifier.height(30.dp))
         }
-    }
-
-    if (showContactPicker) {
-        val taken = config.chats.map { it.name }.toSet()
-        AlertDialog(
-            onDismissRequest = { showContactPicker = false },
-            title = { Text("Add from contacts") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    contactNames.filter { it !in taken }.forEach { name ->
-                        Text(
-                            name, color = text, fontSize = 16.sp,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                update(config.copy(chats = config.chats + FakeChat(name, listOf("Hi"))))
-                                showContactPicker = false
-                            }.padding(vertical = 12.dp)
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showContactPicker = false }) { Text("Close") } }
-        )
     }
 }
 
