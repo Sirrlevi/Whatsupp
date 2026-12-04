@@ -3,6 +3,8 @@
          INSTALL_PACKAGES lets the user install the downloaded update. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets the app show its own local demo notification (Settings → Notifications). Nothing is received or sent. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:allowBackup="false"
         android:label="Whatsupp"
@@ -31,6 +33,10 @@
                 <data android:mimeType="application/zip" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".notify.FakeNotificationReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

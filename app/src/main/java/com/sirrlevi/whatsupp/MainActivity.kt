@@ -373,8 +373,15 @@ private fun WhatsuppApp(database: WhatsuppDatabase, sharedChat: Uri? = null, onS
                         }
                     }
                 )
+                route == "notifications" -> com.sirrlevi.whatsupp.ui.NotificationSettingsScreen(
+                    dark = ThemeState.isDark,
+                    contactNames = contacts.map { it.name },
+                    onBack = { route = "settings" },
+                    onNotify = ::notify
+                )
                 route == "settings" -> SettingsScreen(
                     updateSummary = updateState.summary(),
+                    onOpenNotifications = { route = "notifications" },
                     onOpenUpdates = { showUpdateDialog = true },
                     themeMode = themeMode,
                     defaultWallpaperUri = defaultWallpaperUri,
@@ -2074,6 +2081,7 @@ private fun ProfileToggleRow(icon: androidx.compose.ui.graphics.vector.ImageVect
 @Composable
 private fun SettingsScreen(
     updateSummary: String,
+    onOpenNotifications: () -> Unit,
     onOpenUpdates: () -> Unit,
     themeMode: String,
     defaultWallpaperUri: String?,
@@ -2150,6 +2158,7 @@ private fun SettingsScreen(
         Divider(color = Color(0xFF27343A))
         ProfileInfoRow(Icons.Default.Contacts, "Contacts and chat profiles", "Create, import, edit or delete local contacts", onManageContacts)
         ProfileInfoRow(Icons.Default.Chat, "Chats", "Theme, chat wallpapers and saved history") { showChatsDialog = true }
+        ProfileInfoRow(Icons.Default.Notifications, "Notifications", "Set up and pop up a demo notification on this phone", onOpenNotifications)
         ProfileInfoRow(Icons.Default.Update, "App updates", updateSummary, onOpenUpdates)
         ProfileInfoRow(Icons.Default.Shield, "Privacy and safety", "No messaging or calling. Internet is used only to check for app updates.") { }
         ProfileInfoRow(Icons.Default.Info, "About", "Conversation edits stay on this device") { }
