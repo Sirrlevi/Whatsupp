@@ -86,7 +86,7 @@ object FakeNotifier {
                 manager.notify(
                     NOTIFICATION_ID + i,
                     NotificationCompat.Builder(context, channelId)
-                        .setSmallIcon(R.drawable.ic_stat_whatsupp)
+                        .setSmallIcon(R.drawable.ic_whatsupp)
                         .setColor(ACCENT)
                         .setContentTitle("WhatsApp")
                         .setContentText("New messages")
@@ -104,7 +104,7 @@ object FakeNotifier {
 
     private fun baseBuilder(context: Context, channelId: String, config: FakeNotificationConfig, whenMs: Long) =
         NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_stat_whatsupp)
+            .setSmallIcon(R.drawable.ic_whatsupp)
             .setColor(ACCENT)
             .setContentTitle("WhatsApp")
             .setContentText(config.summaryText())
