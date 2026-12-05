@@ -22,6 +22,7 @@ import com.sirrlevi.whatsupp.R
 object FakeNotifier {
     const val ACTION_SHOW = "com.sirrlevi.whatsupp.FAKE_NOTIFICATION_SHOW"
     private const val NOTIFICATION_ID = 4100
+    private const val GROUP_KEY = "whatsupp_demo_group"
     private const val ACCENT = 0xFF25D366.toInt()
 
     fun needsPermission(context: Context): Boolean =
@@ -41,7 +42,11 @@ object FakeNotifier {
     fun clear(context: Context) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarm.cancel(scheduledIntent(context))
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        NotificationManagerCompat.from(context).apply {
+            cancel(NOTIFICATION_ID)
+            cancel(NOTIFICATION_ID + 1)
+            cancel(NOTIFICATION_ID + 2)
+        }
     }
 
     fun show(context: Context, config: FakeNotificationConfig) {
@@ -52,20 +57,59 @@ object FakeNotifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, channelId)
+        val whenMs = System.currentTimeMillis() - config.minutesAgo * 60_000L
+        // The same card is also used as the lock-screen version, so a locked phone that hides notification content
+        // draws exactly this card (no arrow, no extra rows) instead of a generic placeholder.
+        val publicVersion = baseBuilder(context, channelId, config, whenMs).build()
+        val builder = baseBuilder(context, channelId, config, whenMs)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+        when (config.style) {
+            FakeNotificationConfig.STYLE_STACK -> builder
+                .setGroup(GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+            FakeNotificationConfig.STYLE_GROUPED -> builder
+                .setGroup(GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
+            FakeNotificationConfig.STYLE_MESSAGE -> builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            else -> Unit
+        }
+        val manager = NotificationManagerCompat.from(context)
+        if (config.style == FakeNotificationConfig.STYLE_STACK) {
+            // Two quiet children so the summary is not an orphan; only the summary card is visible while the group is collapsed.
+            for (i in 1..2) {
+                manager.notify(
+                    NOTIFICATION_ID + i,
+                    NotificationCompat.Builder(context, channelId)
+                        .setSmallIcon(R.drawable.ic_stat_whatsupp)
+                        .setColor(ACCENT)
+                        .setContentTitle("Whatsupp")
+                        .setContentText("New messages")
+                        .setWhen(whenMs)
+                        .setAutoCancel(true)
+                        .setContentIntent(open)
+                        .setGroup(GROUP_KEY)
+                        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                        .build()
+                )
+            }
+        }
+        manager.notify(NOTIFICATION_ID, builder.build())
+    }
+
+    private fun baseBuilder(context: Context, channelId: String, config: FakeNotificationConfig, whenMs: Long) =
+        NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_whatsupp)
             .setColor(ACCENT)
             .setContentTitle("Whatsupp")
             .setContentText(config.summaryText())
-            .setWhen(System.currentTimeMillis() - config.minutesAgo * 60_000L)
+            .setWhen(whenMs)
             .setShowWhen(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-    }
 
     private fun scheduledIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(

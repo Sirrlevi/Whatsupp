@@ -14,12 +14,18 @@ data class FakeNotificationConfig(
     /** How old the notification looks: 0 shows "Now". */
     val minutesAgo: Int = 0,
     val sound: Boolean = true,
-    val vibrate: Boolean = true
+    val vibrate: Boolean = true,
+    /** How the notification is posted (see STYLE_*): phones draw some of these with an extra arrow / snooze icon. */
+    val style: Int = STYLE_GROUPED
 ) {
     fun summaryText(): String = summaryText(messageCount, chatCount)
 
     companion object {
         const val MAX_COUNT = 99999
+        const val STYLE_GROUPED = 0   // group-summary notification, the layout a bundled chat notification uses
+        const val STYLE_NORMAL = 1    // plain notification
+        const val STYLE_MESSAGE = 2   // plain notification marked as a message
+        const val STYLE_STACK = 3     // group summary plus two quiet child notifications, like a bundle of chats
 
         /** "4 messages from 4 chats", "1 message from 1 chat", "150 messages from 1 chat". */
         fun summaryText(messages: Int, chats: Int): String {
@@ -53,6 +59,7 @@ object FakeNotificationStore {
         put("ago", c.minutesAgo)
         put("sound", c.sound)
         put("vibrate", c.vibrate)
+        put("style", c.style)
     }.toString()
 
     fun fromJson(raw: String): FakeNotificationConfig {
@@ -63,7 +70,8 @@ object FakeNotificationStore {
             delaySeconds = o.optInt("delay", 0),
             minutesAgo = o.optInt("ago", 0),
             sound = o.optBoolean("sound", true),
-            vibrate = o.optBoolean("vibrate", true)
+            vibrate = o.optBoolean("vibrate", true),
+            style = o.optInt("style", FakeNotificationConfig.STYLE_GROUPED).coerceIn(0, 3)
         )
     }
 }

@@ -18,8 +18,13 @@ class FakeNotificationConfigTest {
     }
 
     @Test fun configRoundTripsThroughJson() {
-        val c = FakeNotificationConfig(messageCount = 150, chatCount = 1, delaySeconds = 30, minutesAgo = 5, sound = false, vibrate = true)
+        val c = FakeNotificationConfig(messageCount = 150, chatCount = 1, delaySeconds = 30, minutesAgo = 5, sound = false, vibrate = true, style = FakeNotificationConfig.STYLE_MESSAGE)
         assertEquals(c, FakeNotificationStore.fromJson(FakeNotificationStore.toJson(c)))
+    }
+
+    @Test fun oldStoredConfigGetsDefaultStyle() {
+        val c = FakeNotificationStore.fromJson("{\"messages\":5,\"chats\":2}")
+        assertEquals(FakeNotificationConfig.STYLE_GROUPED, c.style)
     }
 
     @Test fun storedCountsAreClamped() {

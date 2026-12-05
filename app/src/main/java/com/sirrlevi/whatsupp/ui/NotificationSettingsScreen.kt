@@ -118,6 +118,14 @@ fun NotificationSettingsScreen(
                     Text("Clear", color = text)
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    val test = config.copy(delaySeconds = 10)
+                    if (FakeNotifier.needsPermission(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else fire(test)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Lock-screen test: show in 10 sec", color = text) }
 
             SectionTitle("Counts", muted)
             OutlinedTextField(
@@ -170,6 +178,24 @@ fun NotificationSettingsScreen(
                     FilterChip(selected = config.minutesAgo == m, onClick = { update(config.copy(minutesAgo = m)) }, label = { Text(ageLabel(m)) })
                 }
             }
+
+            SectionTitle("Notification type", muted)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    FakeNotificationConfig.STYLE_GROUPED to "Grouped",
+                    FakeNotificationConfig.STYLE_NORMAL to "Normal",
+                    FakeNotificationConfig.STYLE_MESSAGE to "Message",
+                    FakeNotificationConfig.STYLE_STACK to "Group + 2"
+                ).forEach { (type, label) ->
+                    FilterChip(selected = config.style == type, onClick = { update(config.copy(style = type)) }, label = { Text(label) })
+                }
+            }
+            Text(
+                "Phones draw a pulled-down notification slightly differently depending on how it is posted. " +
+                    "If an extra arrow or snooze icon shows, try another type. " +
+                    "For the closest match to a real chat notification, use \"Show after 10 sec\" and lock the phone.",
+                color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
+            )
 
             SectionTitle("Style", muted)
             ToggleRow("Sound", config.sound, text) { update(config.copy(sound = it)) }
