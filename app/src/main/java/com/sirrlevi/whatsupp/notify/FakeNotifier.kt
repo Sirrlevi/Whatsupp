@@ -22,6 +22,7 @@ import com.sirrlevi.whatsupp.R
 object FakeNotifier {
     const val ACTION_SHOW = "com.sirrlevi.whatsupp.FAKE_NOTIFICATION_SHOW"
     private const val NOTIFICATION_ID = 4100
+    private const val GROUP_KEY = "whatsupp_demo_group"
     private const val ACCENT = 0xFF25D366.toInt()
 
     fun needsPermission(context: Context): Boolean =
@@ -52,20 +53,36 @@ object FakeNotifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, channelId)
+        val whenMs = System.currentTimeMillis() - config.minutesAgo * 60_000L
+        // The same card is also used as the lock-screen version, so a locked phone that hides notification content
+        // draws exactly this card (no arrow, no extra rows) instead of a generic placeholder.
+        val publicVersion = baseBuilder(context, channelId, config, whenMs).build()
+        val builder = baseBuilder(context, channelId, config, whenMs)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+        when (config.style) {
+            FakeNotificationConfig.STYLE_GROUPED -> builder
+                .setGroup(GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
+            FakeNotificationConfig.STYLE_MESSAGE -> builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            else -> Unit
+        }
+        val notification = builder.build()
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun baseBuilder(context: Context, channelId: String, config: FakeNotificationConfig, whenMs: Long) =
+        NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_whatsupp)
             .setColor(ACCENT)
             .setContentTitle("Whatsupp")
             .setContentText(config.summaryText())
-            .setWhen(System.currentTimeMillis() - config.minutesAgo * 60_000L)
+            .setWhen(whenMs)
             .setShowWhen(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-    }
 
     private fun scheduledIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(
