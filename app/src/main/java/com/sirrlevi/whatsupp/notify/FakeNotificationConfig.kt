@@ -25,6 +25,7 @@ data class FakeNotificationConfig(
         const val STYLE_GROUPED = 0   // group-summary notification, the layout a bundled chat notification uses
         const val STYLE_NORMAL = 1    // plain notification
         const val STYLE_MESSAGE = 2   // plain notification marked as a message
+        const val STYLE_STACK = 3     // group summary plus two quiet child notifications, like a bundle of chats
 
         /** "4 messages from 4 chats", "1 message from 1 chat", "150 messages from 1 chat". */
         fun summaryText(messages: Int, chats: Int): String {
@@ -70,7 +71,7 @@ object FakeNotificationStore {
             minutesAgo = o.optInt("ago", 0),
             sound = o.optBoolean("sound", true),
             vibrate = o.optBoolean("vibrate", true),
-            style = o.optInt("style", FakeNotificationConfig.STYLE_GROUPED).coerceIn(0, 2)
+            style = o.optInt("style", FakeNotificationConfig.STYLE_GROUPED).coerceIn(0, 3)
         )
     }
 }

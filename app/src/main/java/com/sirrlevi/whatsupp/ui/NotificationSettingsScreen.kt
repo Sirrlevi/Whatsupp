@@ -184,7 +184,8 @@ fun NotificationSettingsScreen(
                 listOf(
                     FakeNotificationConfig.STYLE_GROUPED to "Grouped",
                     FakeNotificationConfig.STYLE_NORMAL to "Normal",
-                    FakeNotificationConfig.STYLE_MESSAGE to "Message"
+                    FakeNotificationConfig.STYLE_MESSAGE to "Message",
+                    FakeNotificationConfig.STYLE_STACK to "Group + 2"
                 ).forEach { (type, label) ->
                     FilterChip(selected = config.style == type, onClick = { update(config.copy(style = type)) }, label = { Text(label) })
                 }
