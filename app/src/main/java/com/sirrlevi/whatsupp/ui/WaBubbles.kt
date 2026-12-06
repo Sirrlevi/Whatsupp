@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -104,7 +105,7 @@ internal data class WaBubble(
     val quote: WaQuote?,
     /** Only the first bubble of a run from the same sender carries the little tail. */
     val tail: Boolean,
-    /** Vertical gap above this row in reference pixels (4 inside a run, 27.5 between runs). */
+    /** Vertical gap above this row in reference pixels (8.5 inside a run, 30 between runs). */
     val gapAbove: Float,
     /** Extra details of calls / voice notes, see `MessageEntity.extra`. */
     val extra: String = "",
@@ -114,9 +115,12 @@ internal data class WaBubble(
     val myAvatarUri: String? = null
 )
 
-internal const val BUBBLE_RADIUS = 27.5f
-internal const val BUBBLE_MAX_WIDTH = 876f
-internal const val BUBBLE_SIDE_MARGIN = 46.5f
+// Geometry of the current WhatsApp chat design, measured on 1080 px wide screenshots (reference pixels).
+internal const val BUBBLE_RADIUS = 52.5f
+internal const val BUBBLE_MAX_WIDTH = 893f
+internal const val BUBBLE_SIDE_MARGIN = 47f
+/** A one-line bubble is never shorter than this; its content is centred in it. */
+internal const val BUBBLE_MIN_HEIGHT = 103.3f
 
 /** Rounded bubble with the small tail used by the first message of a run. The tail is drawn outside the bounds. */
 internal class WaBubbleShape(private val outgoing: Boolean, private val tail: Boolean) : Shape {
@@ -126,11 +130,11 @@ internal class WaBubbleShape(private val outgoing: Boolean, private val tail: Bo
         val h = size.height
         val r = min(BUBBLE_RADIUS * s, min(w, h) / 2f)
         val path = Path()
-        val tipOut = 18.5f * s
-        val tipCurve = 15.5f * s
-        val tipTop = 3.5f * s
-        val tipBottom = 6.5f * s
-        val joinY = 25.5f * s
+        val tipOut = 19.2f * s
+        val tipCurve = 16.2f * s
+        val tipTop = 3.6f * s
+        val tipBottom = 6.6f * s
+        val joinY = if (outgoing) 28f * s else 29.5f * s
         if (tail && !outgoing) {
             path.moveTo(-tipCurve, 0f)
         } else {
@@ -232,9 +236,25 @@ internal fun WaMeta(
     }
 }
 
-/** The grey block that shows the message being replied to, with a coloured bar on its left side. */
+// The quote block of the current design (reference pixels, measured on 1080 px wide screenshots).
+internal const val QUOTE_RADIUS = 42f
+internal const val QUOTE_MIN_HEIGHT = 132.5f
+private const val QUOTE_BAR_W = 11.5f
+internal const val QUOTE_INSET_L = 8.75f
+internal const val QUOTE_INSET_T = 9f
+internal const val QUOTE_INSET_R = 10f
+
+/**
+ * The grey block that shows the message being replied to, with a coloured bar on its left side. It is never shorter
+ * than [QUOTE_MIN_HEIGHT]; when it has only one line of quoted text the lines sit in the middle of that height.
+ */
 @Composable
-internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier = Modifier) {
+internal fun WaQuote(
+    quote: WaQuote,
+    outgoingBubble: Boolean,
+    modifier: Modifier = Modifier,
+    radius: Float = QUOTE_RADIUS
+) {
     val p = LocalWaPalette.current
     val bg = if (outgoingBubble) p.quoteOutgoing else p.quoteIncoming
     val bar = if (quote.fromMe) p.green else p.purple
@@ -243,16 +263,18 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
     val hasThumb = quote.kind in setOf("IMAGE", "GIF", "STICKER") && !quote.thumbnailUri.isNullOrBlank()
     Box(
         modifier
-            .clip(RoundedCornerShape(20.px))
+            .heightIn(min = QUOTE_MIN_HEIGHT.px)
+            .clip(RoundedCornerShape(radius.px))
             .background(bg)
-            .drawBehind { drawRect(bar, size = Size(8.25f * density / REFERENCE_DENSITY, size.height)) }
+            .drawBehind { drawRect(bar, size = Size(QUOTE_BAR_W * density / REFERENCE_DENSITY, size.height)) },
+        contentAlignment = Alignment.CenterStart
     ) {
         Column(
             Modifier.padding(
-                start = 32.px,
-                top = 22.px,
+                start = 32.5f.px,
+                top = 16.8f.px,
                 end = if (hasThumb) (132 + 22).px else 22.px,
-                bottom = 20.px
+                bottom = 11.2f.px
             )
         ) {
             WaEmojiText(
@@ -261,6 +283,7 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(5.8f.px))
             val icon = when (quote.kind) {
                 "IMAGE" -> Icons.Outlined.Image
                 "VIDEO" -> Icons.Outlined.Videocam
@@ -294,15 +317,40 @@ internal fun WaQuote(quote: WaQuote, outgoingBubble: Boolean, modifier: Modifier
                 model = quote.thumbnailUri,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.align(Alignment.CenterEnd).size(132.px).clip(RoundedCornerShape(topEnd = 20.px, bottomEnd = 20.px))
+                modifier = Modifier.align(Alignment.CenterEnd).size(132.px)
             )
         }
     }
 }
 
+// Text bubble metrics of the current design, measured on 1080 px wide screenshots (reference pixels).
+private const val TEXT_PAD_L = 32f
+private const val TEXT_PAD_R = 33.5f
+/** Space between the end of the last text line and the time. */
+private const val META_GAP = 20f
+/** Distance from the right edge of the bubble to the time (incoming) or to the ticks (outgoing). */
+private const val META_INSET_IN = 33f
+private const val META_INSET_OUT = 20.1f
+/** Top of the bubble to the first text baseline (no quote), and from the bottom of the quote block to it. */
+private const val TEXT_FIRST_BASELINE = 60.6f
+private const val QUOTE_TO_FIRST_BASELINE = 61.8f
+/** Last text baseline to the time baseline when the time shares the last line, and when it has a row of its own. */
+private const val TIME_BELOW_TEXT_INLINE = 17f
+private const val TIME_BELOW_TEXT_OWN_ROW = 55.3f
+private const val BOTTOM_BELOW_TIME_INLINE = 18.2f
+private const val BOTTOM_BELOW_TIME_OWN_ROW = 18.4f
+/** Narrowest a reply bubble gets (the quote block never looks squeezed). */
+private const val QUOTED_MIN_WIDTH_IN = 349.6f
+private const val QUOTED_MIN_WIDTH_OUT = 362.6f
+/** Big emoji on their own: top of the line box and the space under it. */
+private const val EMOJI_TEXT_TOP = 28.3f
+private const val EMOJI_BOTTOM_PAD = 25f
+private const val EMOJI_TIME_ABOVE_BOTTOM = 18f
+
 /**
  * Text bubble content: optional quote on top, message text, and the time/ticks tucked into the bottom-right corner.
  * When the last line of text has no room left for the time, the time moves to its own row, as in the reference.
+ * Text and time are placed by their baselines, which is how the measured distances are defined.
  */
 @Composable
 internal fun WaTextBubbleBody(
@@ -312,7 +360,9 @@ internal fun WaTextBubbleBody(
     meta: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     overlayMeta: Boolean = false,
-    textStyle: TextStyle = WaText.message
+    textStyle: TextStyle = WaText.message,
+    quoted: Boolean = false,
+    emojiOnly: Boolean = false
 ) {
     val p = LocalWaPalette.current
     val measurer = rememberTextMeasurer()
@@ -331,13 +381,17 @@ internal fun WaTextBubbleBody(
         val textM = measurables.firstOrNull { it.layoutId == "text" }
         val metaM = measurables.first { it.layoutId == "meta" }
 
-        val padL = r(27.5f)
-        val padR = r(27.5f)
+        val padL = r(TEXT_PAD_L)
+        val padR = r(TEXT_PAD_R)
+        // Space around the header (quote block, or photo): the quote block has its own measured insets.
+        val headL = if (quoted) r(QUOTE_INSET_L) else r(11f)
+        val headR = if (quoted) r(QUOTE_INSET_R) else r(11f)
+        val headT = if (quoted) r(QUOTE_INSET_T) else r(11f)
         val inset = r(11f)
         val maxBubble = min(r(BUBBLE_MAX_WIDTH), constraints.maxWidth)
         val metaP = metaM.measure(Constraints())
-        val metaInsetR = if (outgoing) r(24f) else r(23.2f)
-        val metaGap = if (outgoing) r(23.5f) else r(40f)
+        val metaInsetR = if (outgoing) r(META_INSET_OUT) else r(META_INSET_IN)
+        val metaGap = r(META_GAP)
         val textMax = maxBubble - padL - padR
 
         if (overlayMeta && textM == null && quoteM != null) {
@@ -354,51 +408,96 @@ internal fun WaTextBubbleBody(
                 )
             }
         } else {
-        var textW = 0
-        var textH = 0
-        var lastRight = 0
-        var textP: Placeable? = null
-        if (textM != null) {
-            val res = measurer.measure(
-                text = text,
-                style = style,
-                softWrap = true,
-                constraints = Constraints(maxWidth = textMax),
-                layoutDirection = layoutDirection,
-                density = this
-            )
-            textW = res.size.width
-            textH = res.size.height
-            lastRight = ceil(res.getLineRight(res.lineCount - 1)).toInt()
-            textP = textM.measure(Constraints.fixed(textW, textH))
-        }
+            var textW = 0
+            var textH = 0
+            var lastRight = 0
+            var firstBase = 0f
+            var lastBase = 0f
+            var textP: Placeable? = null
+            if (textM != null) {
+                val res = measurer.measure(
+                    text = text,
+                    style = style,
+                    softWrap = true,
+                    constraints = Constraints(maxWidth = textMax),
+                    layoutDirection = layoutDirection,
+                    density = this
+                )
+                textW = res.size.width
+                textH = res.size.height
+                lastRight = ceil(res.getLineRight(res.lineCount - 1)).toInt()
+                firstBase = res.getLineBaseline(0)
+                lastBase = res.getLineBaseline(res.lineCount - 1)
+                textP = textM.measure(Constraints.fixed(textW, textH))
+            }
 
-        val needForMeta = padL + lastRight + metaGap + metaP.width + metaInsetR
-        val metaOnLastLine = textM == null || needForMeta <= maxBubble
-        var w = if (textM == null) {
-            padL + metaP.width + metaInsetR
-        } else if (metaOnLastLine) {
-            max(padL + textW + padR, needForMeta)
-        } else {
-            max(padL + textW + padR, padL + metaP.width + metaInsetR)
-        }
-        if (quoteM != null) {
-            val natural = min(quoteM.maxIntrinsicWidth(Constraints.Infinity), maxBubble - 2 * inset) + 2 * inset
-            w = max(w, natural)
-        }
-        w = min(w, maxBubble)
-        val quoteP = quoteM?.measure(Constraints.fixedWidth(w - 2 * inset))
+            val needForMeta = padL + lastRight + metaGap + metaP.width + metaInsetR
+            val metaOnLastLine = textM == null || needForMeta <= maxBubble
+            var w = if (textM == null) {
+                padL + metaP.width + metaInsetR
+            } else if (metaOnLastLine) {
+                max(padL + textW + padR, needForMeta)
+            } else {
+                max(padL + textW + padR, padL + metaP.width + metaInsetR)
+            }
+            if (quoteM != null) {
+                val natural = min(quoteM.maxIntrinsicWidth(Constraints.Infinity), maxBubble - headL - headR) + headL + headR
+                w = max(w, natural)
+                if (quoted) w = max(w, r(if (outgoing) QUOTED_MIN_WIDTH_OUT else QUOTED_MIN_WIDTH_IN))
+            }
+            w = min(w, maxBubble)
+            val quoteP = quoteM?.measure(Constraints.fixedWidth(w - headL - headR))
+            val metaBaseline = metaP[LastBaseline]
 
-        val textY = if (quoteP != null) inset + quoteP.height + r(11.7f) else r(15.7f)
-        var h = textY + textH + r(25.3f)
-        if (!metaOnLastLine) h += r(38.5f)
-        val metaBaseline = metaP[LastBaseline]
-        val metaY = h - (if (metaOnLastLine) r(19.5f) else r(17.5f)) - metaBaseline
-        layout(w, h) {
-            quoteP?.placeRelative(inset, inset)
-            textP?.placeRelative(padL, textY)
-            metaP.placeRelative(w - metaInsetR - metaP.width, metaY)
-        }
+            if (textM == null) {
+                // Header (photo, file) with the time on a row of its own underneath.
+                val textY = headT + (quoteP?.height ?: 0) + r(11.7f)
+                val h = textY + r(25.3f)
+                val metaY = h - r(19.5f) - metaBaseline
+                layout(w, h) {
+                    quoteP?.placeRelative(headL, headT)
+                    metaP.placeRelative(w - metaInsetR - metaP.width, metaY)
+                }
+            } else {
+                var textY: Float
+                var timeBase: Float
+                var hF: Float
+                if (emojiOnly) {
+                    textY = EMOJI_TEXT_TOP * s
+                    hF = textY + textH + EMOJI_BOTTOM_PAD * s
+                    timeBase = hF - EMOJI_TIME_ABOVE_BOTTOM * s
+                } else {
+                    val firstBaseAbs = if (quoteP != null) {
+                        headT + quoteP.height + QUOTE_TO_FIRST_BASELINE * s
+                    } else {
+                        TEXT_FIRST_BASELINE * s
+                    }
+                    textY = firstBaseAbs - firstBase
+                    val lastBaseAbs = textY + lastBase
+                    if (metaOnLastLine) {
+                        timeBase = lastBaseAbs + TIME_BELOW_TEXT_INLINE * s
+                        hF = timeBase + BOTTOM_BELOW_TIME_INLINE * s
+                    } else {
+                        timeBase = lastBaseAbs + TIME_BELOW_TEXT_OWN_ROW * s
+                        hF = timeBase + BOTTOM_BELOW_TIME_OWN_ROW * s
+                    }
+                    // A one-line bubble is never shorter than the minimum; the text sits a little above the middle.
+                    val minH = BUBBLE_MIN_HEIGHT * s
+                    if (hF < minH) {
+                        val shift = (minH - hF) * 0.4f
+                        textY += shift
+                        timeBase += shift
+                        hF = minH
+                    }
+                }
+                val h = hF.roundToInt()
+                val metaY = (timeBase - metaBaseline).roundToInt()
+                layout(w, h) {
+                    quoteP?.placeRelative(headL, headT)
+                    textP?.placeRelative(padL, textY.roundToInt())
+                    metaP.placeRelative(w - metaInsetR - metaP.width, metaY)
+                }
+            }
         }
     }
 }
@@ -411,13 +510,13 @@ internal fun WaPill(
     tickStatus: String? = null,
     background: Color? = null,
     textColor: Color? = null,
-    verticalPadding: Float = 18f
+    verticalPadding: Float = 20f
 ) {
     val p = LocalWaPalette.current
     val ink = textColor ?: p.metaIncoming
     Row(
         modifier
-            .clip(RoundedCornerShape(34.px))
+            .clip(RoundedCornerShape(36.px))
             .background(background ?: p.pill)
             .padding(horizontal = 22.px, vertical = verticalPadding.px),
         verticalAlignment = Alignment.CenterVertically
@@ -483,22 +582,32 @@ private fun WaDeletedBody(m: WaBubble) {
     }
 }
 
+// Reaction badge of the current design (reference pixels): 73 px high with a 3.5 px ring in the top bar colour.
+private const val CHIP_H = 73f
+private const val CHIP_RING = 3.5f
+private const val CHIP_EMOJI = 43f
+private const val CHIP_PAD_X = 14f
+/** How far the badge hangs below the bubble, and the room kept free under a reacted row. */
+private const val CHIP_BELOW_BUBBLE = 61.85f
+private const val CHIP_ROW_SPACE = 60.3f
+
 /** Round emoji badge that overlaps the bottom edge of a bubble. */
 @Composable
 internal fun WaReactionChip(reactions: List<String>, modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
+    val ring = if (p.dark) p.topBar else p.wallpaper
     Row(
         modifier
-            .height(72.px)
-            .background(p.wallpaper, RoundedCornerShape(36.px))
-            .padding(3.px)
-            .background(p.incoming, RoundedCornerShape(33.px))
-            .padding(horizontal = 11.px),
+            .height(CHIP_H.px)
+            .background(ring, RoundedCornerShape((CHIP_H / 2).px))
+            .padding(CHIP_RING.px)
+            .background(p.incoming, RoundedCornerShape(((CHIP_H - 2 * CHIP_RING) / 2).px))
+            .padding(horizontal = CHIP_PAD_X.px),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         reactions.take(3).forEach { emoji ->
-            Box(Modifier.size(44.px), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(CHIP_EMOJI.px), contentAlignment = Alignment.Center) {
                 WaEmojiText(emoji, style = WaText.reaction, emojiScale = 1.0f)
             }
         }
@@ -791,7 +900,7 @@ internal fun WaMessageRow(
                                 tickStatus = if (m.outgoing) m.status else null,
                                 background = if (m.outgoing) p.outgoing else p.incoming,
                                 textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
-                                verticalPadding = 21f
+                                verticalPadding = 20f
                             )
                         }
                     } else if (singleEmoji) {
@@ -802,7 +911,7 @@ internal fun WaMessageRow(
                                 tickStatus = if (m.outgoing) m.status else null,
                                 background = if (m.outgoing) p.outgoing else p.incoming,
                                 textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
-                                verticalPadding = 21f
+                                verticalPadding = 20f
                             )
                         }
                     } else {
@@ -823,6 +932,8 @@ internal fun WaMessageRow(
                                 else -> WaTextBubbleBody(
                                     text = if (m.kind == "FILE") "" else m.text,
                                     textStyle = if (emojiOnly) emojiStyle(m.text) else WaText.message,
+                                    emojiOnly = emojiOnly,
+                                    quoted = m.quote != null,
                                     outgoing = m.outgoing,
                                     header = header,
                                     overlayMeta = overlay,
@@ -841,7 +952,7 @@ internal fun WaMessageRow(
                             m.reactions,
                             Modifier
                                 .align(if (m.outgoing) Alignment.BottomEnd else Alignment.BottomStart)
-                                .offset(x = if (m.outgoing) (-23.5).px else 23.5.px, y = 57.5.px)
+                                .offset(x = if (m.outgoing) (-1.4f).px else 1.4f.px, y = CHIP_BELOW_BUBBLE.px)
                         )
                     }
                 }
@@ -850,7 +961,7 @@ internal fun WaMessageRow(
                     WaForwardButton()
                 }
                 }
-                if (m.reactions.isNotEmpty()) Spacer(Modifier.height(66.px))
+                if (m.reactions.isNotEmpty()) Spacer(Modifier.height(CHIP_ROW_SPACE.px))
             }
         }
     }

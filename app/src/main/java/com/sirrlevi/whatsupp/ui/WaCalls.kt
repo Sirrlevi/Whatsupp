@@ -228,7 +228,7 @@ internal fun WaVoiceBody(m: WaBubble) {
 
     Column(Modifier.width(VOICE_W.px)) {
         if (m.quote != null) {
-            Box(Modifier.padding(start = 11.px, top = 11.px, end = 11.px)) {
+            Box(Modifier.padding(start = QUOTE_INSET_L.px, top = QUOTE_INSET_T.px, end = QUOTE_INSET_R.px)) {
                 WaQuote(m.quote, out, Modifier.fillMaxWidth())
             }
         }

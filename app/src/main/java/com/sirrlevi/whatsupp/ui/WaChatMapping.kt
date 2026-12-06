@@ -4,8 +4,10 @@ import com.sirrlevi.whatsupp.chat.NoticeInfo
 import com.sirrlevi.whatsupp.data.MessageEntity
 
 /** Vertical gaps in reference pixels: tight inside a run from one sender, wider when the sender changes. */
-private const val GAP_SAME_SIDE = 4f
-private const val GAP_NEW_RUN = 27.5f
+// Vertical gaps between chat rows (reference pixels, measured on 1080 px wide screenshots).
+private const val GAP_SAME_SIDE = 8.5f
+private const val GAP_NEW_RUN = 30f
+private const val GAP_AFTER_DAY = 42f
 private const val GAP_NOTICE = 40f
 
 /**
@@ -67,7 +69,7 @@ internal fun buildChatItems(
                         )
                     },
                     tail = !sameRun,
-                    gapAbove = if (newDay || previous == null) GAP_NEW_RUN else if (sameRun) GAP_SAME_SIDE else GAP_NEW_RUN,
+                    gapAbove = if (newDay || previous == null) GAP_AFTER_DAY else if (sameRun) GAP_SAME_SIDE else GAP_NEW_RUN,
                     extra = message.extra,
                     peerAvatarUri = contactAvatarUri,
                     myAvatarUri = myAvatarUri

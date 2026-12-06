@@ -120,14 +120,14 @@ class ChatRenderTest {
 
     private val items = listOf(
         WaChatItem.Day("Today"),
-        msg("1", false, "Hey, are you free this evening?", "6:41 PM", 27.5f, true),
-        msg("2", true, "Yes, after seven works for me", "6:42 PM", 27.5f, true),
-        msg("3", true, "Where should we meet?", "6:42 PM", 4f, false, status = "DELIVERED"),
-        msg("4", false, longText, "6:44 PM", 27.5f, true),
-        msg("5", true, "Sounds perfect, I will call them now", "6:45 PM", 27.5f, true, quote = WaQuote("Sam", false, longText)),
-        msg("6", false, "Great, see you there", "6:46 PM", 27.5f, true, reactions = listOf("👍")),
-        msg("7", true, "Ok", "6:47 PM", 27.5f, true, status = "SENT"),
-        msg("8", true, "Running ten minutes late, sorry about that. Start without me if you are hungry", "6:58 PM", 4f, false, edited = true)
+        msg("1", false, "Hey, are you free this evening?", "6:41 PM", 30f, true),
+        msg("2", true, "Yes, after seven works for me", "6:42 PM", 30f, true),
+        msg("3", true, "Where should we meet?", "6:42 PM", 8.5f, false, status = "DELIVERED"),
+        msg("4", false, longText, "6:44 PM", 30f, true),
+        msg("5", true, "Sounds perfect, I will call them now", "6:45 PM", 30f, true, quote = WaQuote("Sam", false, longText)),
+        msg("6", false, "Great, see you there", "6:46 PM", 30f, true, reactions = listOf("👍")),
+        msg("7", true, "Ok", "6:47 PM", 30f, true, status = "SENT"),
+        msg("8", true, "Running ten minutes late, sorry about that. Start without me if you are hungry", "6:58 PM", 8.5f, false, edited = true)
     )
 
     @Test
@@ -197,14 +197,14 @@ class ChatRenderTest {
         WaChatItem.Notice(
             "n1", com.sirrlevi.whatsupp.chat.NoticeInfo.ENCRYPTION_TEXT, com.sirrlevi.whatsupp.chat.NoticeInfo.ENCRYPTION, 40f
         ),
-        msg("1", false, "Kal milte hain?", "6:41 PM", 27.5f, true),
-        msg("2", true, "Haan pakka, 7 baje", "6:42 PM", 27.5f, true, quote = WaQuote("Sam Taylor", false, "Kal milte hain?"), reactions = listOf("👍")),
-        msg("3", false, "Theek hai", "6:43 PM", 27.5f, true, quote = WaQuote("You", true, "Haan pakka, 7 baje")),
-        special("4", true, "CALL", "VOICE|ANSWERED|185", "6:44 PM", 27.5f, true),
-        special("5", false, "CALL", "VIDEO|MISSED|0", "6:50 PM", 27.5f, true),
-        special("6", false, "CALL", "VOICE|SILENCED|0", "6:51 PM", 27.5f, true),
-        special("7", true, "AUDIO", "42|1", "6:52 PM", 27.5f, true),
-        special("8", false, "AUDIO", "75|0", "6:53 PM", 27.5f, true),
+        msg("1", false, "Kal milte hain?", "6:41 PM", 30f, true),
+        msg("2", true, "Haan pakka, 7 baje", "6:42 PM", 30f, true, quote = WaQuote("Sam Taylor", false, "Kal milte hain?"), reactions = listOf("👍")),
+        msg("3", false, "Theek hai", "6:43 PM", 30f, true, quote = WaQuote("You", true, "Haan pakka, 7 baje")),
+        special("4", true, "CALL", "VOICE|ANSWERED|185", "6:44 PM", 30f, true),
+        special("5", false, "CALL", "VIDEO|MISSED|0", "6:50 PM", 30f, true),
+        special("6", false, "CALL", "VOICE|SILENCED|0", "6:51 PM", 30f, true),
+        special("7", true, "AUDIO", "42|1", "6:52 PM", 30f, true),
+        special("8", false, "AUDIO", "75|0", "6:53 PM", 30f, true),
     )
 
     @Test
@@ -227,16 +227,16 @@ class ChatRenderTest {
 
     private val mediaItems = listOf(
         WaChatItem.Day("November 24, 2026"),
-        msg("1", false, "This message was deleted", "6:41 PM", 27.5f, true),
-        msg("2", true, "You deleted this message", "6:42 PM", 27.5f, true),
-        msg("3", true, "😂", "6:43 PM", 27.5f, true),
-        msg("3b", true, "🗿😭", "6:43 PM", 4f, true),
-        msg("3c", false, "😭", "6:43 PM", 27.5f, true),
-        media("4", false, "STICKER", "", "6:44 PM", 27.5f),
-        media("5", true, "IMAGE", "", "6:45 PM", 27.5f),
-        media("6", false, "IMAGE", "Look at this", "6:46 PM", 27.5f),
+        msg("1", false, "This message was deleted", "6:41 PM", 30f, true),
+        msg("2", true, "You deleted this message", "6:42 PM", 30f, true),
+        msg("3", true, "😂", "6:43 PM", 30f, true),
+        msg("3b", true, "🗿😭", "6:43 PM", 8.5f, true),
+        msg("3c", false, "😭", "6:43 PM", 30f, true),
+        media("4", false, "STICKER", "", "6:44 PM", 30f),
+        media("5", true, "IMAGE", "", "6:45 PM", 30f),
+        media("6", false, "IMAGE", "Look at this", "6:46 PM", 30f),
         WaChatItem.Day("November 25, 2026"),
-        msg("7", false, "Good morning", "9:01 AM", 27.5f, true),
+        msg("7", false, "Good morning", "9:01 AM", 30f, true),
     )
 
     @Test
@@ -251,6 +251,86 @@ class ChatRenderTest {
                 overlay = {}
             )
         }
+    }
+
+    /** Plain list of rows on the flat wallpaper colour, used to measure bubbles against the reference screenshots. */
+    private fun replica(name: String, items: List<WaChatItem>) {
+        render(name) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF030708))) {
+                WaMessageList(items, rememberLazyListState(), {}, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    // Replicas of the sample chat in the reference screenshots (same texts, same order, same row gaps).
+    private val you = "You"
+    private val pavan = "Pavan Ig"
+
+    @Test
+    fun i_replicaOne() {
+        replica(
+            "replica_1",
+            listOf(
+                WaChatItem.Day("Today"),
+                msg("1", true, "Tu le ekbar ss", "12:33 AM", 30f, true, status = "DELIVERED"),
+                msg("2", false, "Kyu", "12:33 AM", 30f, true, quote = WaQuote(you, true, "Tu le ekbar ss")),
+                msg(
+                    "3", true, "Pehle ss lete the to notification alert aata tha", "12:34 AM", 30f, true,
+                    status = "DELIVERED", quote = WaQuote(pavan, false, "Kyu")
+                ),
+                msg("4", true, "Ab nhi aata", "12:35 AM", 8.5f, false, status = "DELIVERED"),
+                msg("5", false, "sudega fir bhi", "12:35 AM", 30f, true)
+            )
+        )
+    }
+
+    @Test
+    fun j_replicaTwo() {
+        replica(
+            "replica_2",
+            listOf(
+                msg("1", true, "Add gc", "12:30 AM", 30f, true, status = "DELIVERED", quote = WaQuote(pavan, false, "Sud fir")),
+                msg("2", false, "Hota toh add krta", "12:32 AM", 30f, true),
+                msg("3", true, "Maine ss liya", "12:32 AM", 30f, true, status = "DELIVERED"),
+                msg("4", true, "Dikha kya", "12:32 AM", 8.5f, false, status = "DELIVERED")
+            )
+        )
+    }
+
+    @Test
+    fun k_replicaThree() {
+        replica(
+            "replica_3",
+            listOf(
+                msg("1", true, "Merse 6 saal hi badi h jyada nhi", "9:36 PM", 30f, true, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
+                msg("2", false, "Samjh gya", "9:36 PM", 30f, true),
+                msg("3", true, "Sabse choti umar ki teacher aayi thi", "9:36 PM", 30f, true, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
+                msg("4", false, "\uD83D\uDE2D\uD83D\uDE2D\uD83D\uDE2Dwaaah", "9:37 PM", 30f, true, quote = WaQuote(you, true, "Sabse choti umar ki teacher aayi thi")),
+                msg("5", false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta", "9:37 PM", 8.5f, false),
+                msg(
+                    "6", true, "Sudfir", "9:38 PM", 30f, true, status = "DELIVERED",
+                    quote = WaQuote(pavan, false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta")
+                )
+            )
+        )
+    }
+
+    @Test
+    fun l_replicaFive() {
+        replica(
+            "replica_5",
+            listOf(
+                msg("1", true, "Bhikari", "8:01 PM", 30f, true, status = "DELIVERED"),
+                msg("2", true, "Wali feelings agyi", "8:01 PM", 8.5f, false, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
+                msg("3", false, "Us us", "8:54 PM", 30f, true, quote = WaQuote(you, true, "Wali feelings agyi")),
+                msg("4", false, "Main toh coffee pine aaya hu", "8:54 PM", 8.5f, false),
+                msg("5", true, "\uD83D\uDE11\uD83D\uDE11\uD83D\uDE11", "9:05 PM", 30f, true, status = "DELIVERED"),
+                msg(
+                    "6", true, "Mc", "9:05 PM", 8.5f, false, status = "DELIVERED", reactions = listOf("\uD83D\uDE22"),
+                    quote = WaQuote(pavan, false, "Main toh coffee pine aaya hu")
+                )
+            )
+        )
     }
 
     @Composable
