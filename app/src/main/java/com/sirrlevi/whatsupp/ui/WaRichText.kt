@@ -37,7 +37,9 @@ internal class EmojiMetrics(
     /** How much taller a line that holds an emoji is than a plain line. */
     val lineExtraPx: Float,
     /** Vertical nudge of the artwork (positive is down). */
-    val dyPx: Float
+    val dyPx: Float,
+    /** Horizontal nudge of the artwork (positive is right). */
+    val dxPx: Float = 0f
 )
 
 internal class RichLine(
@@ -148,7 +150,7 @@ internal fun DrawScope.drawRichText(layout: RichTextLayout, bitmaps: Map<String,
         for ((asset, rect) in line.emoji) {
             val image = bitmaps[asset] ?: continue
             val size = metrics.imagePx
-            val x = rect.center.x - size / 2f
+            val x = rect.center.x - size / 2f + metrics.dxPx
             val y = line.top + rect.center.y - size / 2f + metrics.dyPx
             withTransform({
                 translate(x, y)

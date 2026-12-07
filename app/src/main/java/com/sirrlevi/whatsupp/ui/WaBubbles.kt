@@ -123,6 +123,8 @@ internal const val BUBBLE_MAX_WIDTH = 893f
 internal const val BUBBLE_SIDE_MARGIN = 47f
 /** A one-line bubble is never shorter than this; its content is centred in it. */
 internal const val BUBBLE_MIN_HEIGHT = 103.3f
+/** Incoming one-line bubbles measure a little taller than outgoing ones on the real screen. */
+internal const val BUBBLE_MIN_HEIGHT_IN = 103.74f
 
 /** Rounded bubble with the small tail used by the first message of a run. The tail is drawn outside the bounds. */
 internal class WaBubbleShape(private val outgoing: Boolean, private val tail: Boolean) : Shape {
@@ -240,7 +242,7 @@ internal fun WaMeta(
 
 // The quote block of the current design (reference pixels, measured on 1080 px wide screenshots).
 internal const val QUOTE_RADIUS = 42f
-internal const val QUOTE_MIN_HEIGHT = 132.5f
+internal const val QUOTE_MIN_HEIGHT = 132f
 private const val QUOTE_BAR_W = 11.5f
 internal const val QUOTE_INSET_L = 8.75f
 internal const val QUOTE_INSET_T = 9f
@@ -354,12 +356,14 @@ private const val EMOJI_TIME_ABOVE_BOTTOM = 18f
  * line that holds one gets, and a nudge down. Emoji on their own are sized from the font instead.
  */
 private const val INLINE_EMOJI_BOX = 55f
-private const val INLINE_EMOJI_IMAGE = 55f
+private const val INLINE_EMOJI_IMAGE = 53f
 private const val INLINE_EMOJI_LINE_EXTRA = 17.8f
-private const val INLINE_EMOJI_DY = 0.8f
+private const val INLINE_EMOJI_DY = -0.7f
+private const val INLINE_EMOJI_DX = -1.3f
 private const val EMOJI_ONLY_BOX = 64f / 60f
-private const val EMOJI_ONLY_IMAGE = 61.5f / 60f
-private const val EMOJI_ONLY_DY = -1.4f / 60f
+private const val EMOJI_ONLY_IMAGE = 63f / 60f
+private const val EMOJI_ONLY_DY = -0.6f / 60f
+private const val EMOJI_ONLY_DX = -1.7f / 60f
 
 /**
  * Text bubble content: optional quote on top, message text, and the time/ticks tucked into the bottom-right corner.
@@ -447,9 +451,9 @@ internal fun WaTextBubbleBody(
             if (textM != null) {
                 val fontPx = style.fontSize.toPx()
                 val metrics = if (emojiOnly) {
-                    EmojiMetrics(fontPx * EMOJI_ONLY_BOX, fontPx * EMOJI_ONLY_IMAGE, 0f, fontPx * EMOJI_ONLY_DY)
+                    EmojiMetrics(fontPx * EMOJI_ONLY_BOX, fontPx * EMOJI_ONLY_IMAGE, 0f, fontPx * EMOJI_ONLY_DY, fontPx * EMOJI_ONLY_DX)
                 } else {
-                    EmojiMetrics(INLINE_EMOJI_BOX * s, INLINE_EMOJI_IMAGE * s, INLINE_EMOJI_LINE_EXTRA * s, INLINE_EMOJI_DY * s)
+                    EmojiMetrics(INLINE_EMOJI_BOX * s, INLINE_EMOJI_IMAGE * s, INLINE_EMOJI_LINE_EXTRA * s, INLINE_EMOJI_DY * s, INLINE_EMOJI_DX * s)
                 }
                 val rich = layoutRichText(text, spans, measurer, style, textMax, metrics, this, layoutDirection)
                 holder.layout = rich
@@ -517,7 +521,7 @@ internal fun WaTextBubbleBody(
                         hF = timeBase + BOTTOM_BELOW_TIME_OWN_ROW * s
                     }
                     // A one-line bubble is never shorter than the minimum; the text sits a little above the middle.
-                    val minH = BUBBLE_MIN_HEIGHT * s
+                    val minH = (if (outgoing) BUBBLE_MIN_HEIGHT else BUBBLE_MIN_HEIGHT_IN) * s
                     if (hF < minH) {
                         val shift = (minH - hF) * 0.4f
                         textY += shift
