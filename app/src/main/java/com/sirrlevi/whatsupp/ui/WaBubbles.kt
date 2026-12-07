@@ -119,7 +119,7 @@ internal data class WaBubble(
 
 // Geometry of the current WhatsApp chat design, measured on 1080 px wide screenshots (reference pixels).
 internal const val BUBBLE_RADIUS = 52.5f
-internal const val BUBBLE_MAX_WIDTH = 893f
+internal const val BUBBLE_MAX_WIDTH = 894f
 internal const val BUBBLE_SIDE_MARGIN = 47f
 /** A one-line bubble is never shorter than this; its content is centred in it. */
 internal const val BUBBLE_MIN_HEIGHT = 103.3f
@@ -330,7 +330,8 @@ internal fun WaQuote(
 // Text bubble metrics of the current design, measured on 1080 px wide screenshots (reference pixels).
 private const val TEXT_PAD_L_IN = 32f
 private const val TEXT_PAD_L_OUT = 31.5f
-private const val TEXT_PAD_R = 34.2f
+private const val TEXT_PAD_R_IN = 33f
+private const val TEXT_PAD_R_OUT = 32f
 /** Space between the end of the last text line and the time. */
 private const val META_GAP = 22f
 /** Distance from the right edge of the bubble to the time (incoming) or to the ticks (outgoing). */
@@ -415,7 +416,7 @@ internal fun WaTextBubbleBody(
         val metaM = measurables.first { it.layoutId == "meta" }
 
         val padL = r(if (outgoing) TEXT_PAD_L_OUT else TEXT_PAD_L_IN)
-        val padR = r(TEXT_PAD_R)
+        val padR = r(if (outgoing) TEXT_PAD_R_OUT else TEXT_PAD_R_IN)
         // Space around the header (quote block, or photo): the quote block has its own measured insets.
         val headL = if (quoted) r(QUOTE_INSET_L) else r(11f)
         val headR = if (quoted) r(QUOTE_INSET_R) else r(11f)
