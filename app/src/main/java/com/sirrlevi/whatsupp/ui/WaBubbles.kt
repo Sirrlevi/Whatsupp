@@ -356,12 +356,12 @@ private const val EMOJI_TIME_ABOVE_BOTTOM = 18f
  * line that holds one gets, and a nudge down. Emoji on their own are sized from the font instead.
  */
 private const val INLINE_EMOJI_BOX = 55f
-private const val INLINE_EMOJI_IMAGE = 53f
+private const val INLINE_EMOJI_IMAGE = 53.2f
 private const val INLINE_EMOJI_LINE_EXTRA = 17.8f
-private const val INLINE_EMOJI_DY = -0.7f
-private const val INLINE_EMOJI_DX = -1.3f
+private const val INLINE_EMOJI_DY = -0.26f
+private const val INLINE_EMOJI_DX = -1.0f
 private const val EMOJI_ONLY_BOX = 64f / 60f
-private const val EMOJI_ONLY_IMAGE = 63f / 60f
+private const val EMOJI_ONLY_IMAGE = 62.3f / 60f
 private const val EMOJI_ONLY_DY = -0.6f / 60f
 private const val EMOJI_ONLY_DX = -1.7f / 60f
 

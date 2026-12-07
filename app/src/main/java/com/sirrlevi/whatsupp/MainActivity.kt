@@ -152,6 +152,7 @@ import com.sirrlevi.whatsupp.ui.WaNewChatFab
 import com.sirrlevi.whatsupp.ui.WaSearchField
 import com.sirrlevi.whatsupp.ui.WaDensityRoot
 import com.sirrlevi.whatsupp.ui.WaDoodleWallpaper
+import com.sirrlevi.whatsupp.ui.rememberWallpaperIsAlreadyDark
 import com.sirrlevi.whatsupp.ui.WaInputBar
 import com.sirrlevi.whatsupp.ui.WaMessageList
 import com.sirrlevi.whatsupp.ui.WaPalettes
@@ -919,18 +920,22 @@ internal fun ChatScreen(
                 bottomInset = Modifier,
                 wallpaper = {
                     if (!wallpaperUri.isNullOrBlank()) {
+                        // WhatsApp's own dark wallpaper is already nearly black; dimming it again would erase it.
+                        val showAsIs = ThemeState.isDark && rememberWallpaperIsAlreadyDark(wallpaperUri)
                         AsyncImage(
                             model = wallpaperUri,
                             contentDescription = "Chat wallpaper",
                             modifier = Modifier.matchParentSize(),
                             contentScale = ContentScale.Crop,
-                            alpha = if (ThemeState.isDark) 0.42f else 0.56f
+                            alpha = if (showAsIs) 1f else if (ThemeState.isDark) 0.42f else 0.56f
                         )
-                        Box(
-                            Modifier.matchParentSize().background(
-                                if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
+                        if (!showAsIs) {
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
+                                )
                             )
-                        )
+                        }
                     } else {
                         WaDoodleWallpaper(Modifier.matchParentSize())
                     }
