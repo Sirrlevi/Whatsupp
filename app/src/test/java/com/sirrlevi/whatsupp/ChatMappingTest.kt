@@ -44,15 +44,16 @@ class ChatMappingTest {
         )
         assertTrue(b[0].tail)
         assertFalse(b[1].tail)
-        assertEquals(4f, b[1].gapAbove, 0f)
+        assertEquals(8f, b[1].gapAbove, 0f)
         assertTrue(b[2].tail)
-        assertEquals(27.5f, b[2].gapAbove, 0f)
+        assertEquals(30f, b[2].gapAbove, 0f)
     }
 
     @Test fun newDayStartsNewRunEvenForSameSender() {
         val b = bubbles(buildChatItems(listOf(msg("a", true, at(18, 23, 59)), msg("b", true, at(19, 0, 1))), "Sam"))
         assertTrue(b[1].tail)
-        assertEquals(27.5f, b[1].gapAbove, 0f)
+        // the first bubble under a date chip sits further below it than a normal new run
+        assertEquals(42f, b[1].gapAbove, 0f)
     }
 
     @Test fun deletedMessagesAreSkippedAndDoNotBreakRuns() {

@@ -212,8 +212,8 @@ internal object WaText {
 
     // Message, quote and time sizes of the current WhatsApp design (measured on 1080 px wide screenshots).
     val message = style(37.0f, 44f)
-    val quoteTitle = style(33.5f, 39.2f, FontWeight.Medium)
-    val quoteBody = style(33.5f, 39.2f)
+    val quoteTitle = style(33.5f, 39f, FontWeight.Medium)
+    val quoteBody = style(33.5f, 39f)
     val time = style(28.0f, 32f)
     val topBarName = style(38.5f, 46f)
     val topBarStatus = style(29f, 36f)

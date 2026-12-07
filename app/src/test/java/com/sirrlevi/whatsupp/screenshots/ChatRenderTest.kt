@@ -122,12 +122,12 @@ class ChatRenderTest {
         WaChatItem.Day("Today"),
         msg("1", false, "Hey, are you free this evening?", "6:41 PM", 30f, true),
         msg("2", true, "Yes, after seven works for me", "6:42 PM", 30f, true),
-        msg("3", true, "Where should we meet?", "6:42 PM", 8.5f, false, status = "DELIVERED"),
+        msg("3", true, "Where should we meet?", "6:42 PM", 8f, false, status = "DELIVERED"),
         msg("4", false, longText, "6:44 PM", 30f, true),
         msg("5", true, "Sounds perfect, I will call them now", "6:45 PM", 30f, true, quote = WaQuote("Sam", false, longText)),
         msg("6", false, "Great, see you there", "6:46 PM", 30f, true, reactions = listOf("👍")),
         msg("7", true, "Ok", "6:47 PM", 30f, true, status = "SENT"),
-        msg("8", true, "Running ten minutes late, sorry about that. Start without me if you are hungry", "6:58 PM", 8.5f, false, edited = true)
+        msg("8", true, "Running ten minutes late, sorry about that. Start without me if you are hungry", "6:58 PM", 8f, false, edited = true)
     )
 
     @Test
@@ -230,7 +230,7 @@ class ChatRenderTest {
         msg("1", false, "This message was deleted", "6:41 PM", 30f, true),
         msg("2", true, "You deleted this message", "6:42 PM", 30f, true),
         msg("3", true, "😂", "6:43 PM", 30f, true),
-        msg("3b", true, "🗿😭", "6:43 PM", 8.5f, true),
+        msg("3b", true, "🗿😭", "6:43 PM", 8f, true),
         msg("3c", false, "😭", "6:43 PM", 30f, true),
         media("4", false, "STICKER", "", "6:44 PM", 30f),
         media("5", true, "IMAGE", "", "6:45 PM", 30f),
@@ -278,8 +278,8 @@ class ChatRenderTest {
                     "3", true, "Pehle ss lete the to notification alert aata tha", "12:34 AM", 30f, true,
                     status = "DELIVERED", quote = WaQuote(pavan, false, "Kyu")
                 ),
-                msg("4", true, "Ab nhi aata", "12:35 AM", 8.5f, false, status = "DELIVERED"),
-                msg("5", false, "sudega fir bhi", "12:35 AM", 30f, true)
+                msg("4", true, "Ab nhi aata", "12:35 AM", 8f, false, status = "DELIVERED"),
+                msg("5", false, "\uD83D\uDDFF sudega fir bhi", "12:35 AM", 30f, true)
             )
         )
     }
@@ -292,7 +292,7 @@ class ChatRenderTest {
                 msg("1", true, "Add gc", "12:30 AM", 30f, true, status = "DELIVERED", quote = WaQuote(pavan, false, "Sud fir")),
                 msg("2", false, "Hota toh add krta", "12:32 AM", 30f, true),
                 msg("3", true, "Maine ss liya", "12:32 AM", 30f, true, status = "DELIVERED"),
-                msg("4", true, "Dikha kya", "12:32 AM", 8.5f, false, status = "DELIVERED")
+                msg("4", true, "Dikha kya", "12:32 AM", 8f, false, status = "DELIVERED")
             )
         )
     }
@@ -306,7 +306,7 @@ class ChatRenderTest {
                 msg("2", false, "Samjh gya", "9:36 PM", 30f, true),
                 msg("3", true, "Sabse choti umar ki teacher aayi thi", "9:36 PM", 30f, true, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
                 msg("4", false, "\uD83D\uDE2D\uD83D\uDE2D\uD83D\uDE2Dwaaah", "9:37 PM", 30f, true, quote = WaQuote(you, true, "Sabse choti umar ki teacher aayi thi")),
-                msg("5", false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta", "9:37 PM", 8.5f, false),
+                msg("5", false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta", "9:37 PM", 8f, false),
                 msg(
                     "6", true, "Sudfir", "9:38 PM", 30f, true, status = "DELIVERED",
                     quote = WaQuote(pavan, false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta")
@@ -321,12 +321,12 @@ class ChatRenderTest {
             "replica_5",
             listOf(
                 msg("1", true, "Bhikari", "8:01 PM", 30f, true, status = "DELIVERED"),
-                msg("2", true, "Wali feelings agyi", "8:01 PM", 8.5f, false, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
+                msg("2", true, "Wali feelings agyi", "8:01 PM", 8f, false, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
                 msg("3", false, "Us us", "8:54 PM", 30f, true, quote = WaQuote(you, true, "Wali feelings agyi")),
-                msg("4", false, "Main toh coffee pine aaya hu", "8:54 PM", 8.5f, false),
+                msg("4", false, "Main toh coffee pine aaya hu", "8:54 PM", 8f, false),
                 msg("5", true, "\uD83D\uDE11\uD83D\uDE11\uD83D\uDE11", "9:05 PM", 30f, true, status = "DELIVERED"),
                 msg(
-                    "6", true, "Mc", "9:05 PM", 8.5f, false, status = "DELIVERED", reactions = listOf("\uD83D\uDE22"),
+                    "6", true, "Mc", "9:05 PM", 8f, false, status = "DELIVERED", reactions = listOf("\uD83D\uDE22"),
                     quote = WaQuote(pavan, false, "Main toh coffee pine aaya hu")
                 )
             )
@@ -346,5 +346,23 @@ class ChatRenderTest {
     private companion object {
         const val WIDTH = 1080
         const val HEIGHT = 2408
+    }
+
+    /** Emoji inside text (start, middle, end, on a wrapped line) and emoji on their own, to check line heights and sizes. */
+    @Test
+    fun m_replicaEmoji() {
+        replica(
+            "replica_emoji",
+            listOf(
+                WaChatItem.Day("Today"),
+                msg("1", true, "Kya hua \uD83D\uDE2D", "10:01 PM", 30f, true, status = "DELIVERED"),
+                msg("2", false, "Haan \uD83D\uDE2D bol na", "10:01 PM", 30f, true),
+                msg("3", false, "Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta \uD83D\uDE2D\uD83D\uDE2D", "10:02 PM", 8f, false),
+                msg("4", true, "\uD83D\uDE02 Mere clg mein aise lecture hain pr main khud ye sab chat nhi krta", "10:02 PM", 30f, true, status = "DELIVERED"),
+                msg("5", true, "\uD83D\uDD25\uD83D\uDD25", "10:03 PM", 8f, false, status = "DELIVERED"),
+                msg("6", false, "\uD83D\uDE2D", "10:03 PM", 30f, true),
+                msg("7", false, "ok", "10:03 PM", 30f, true)
+            )
+        )
     }
 }

@@ -69,6 +69,8 @@ import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -225,7 +227,7 @@ internal fun WaMeta(
         val baseline = timeP[LastBaseline]
         val tickAbove = (25.5f * s).roundToInt()
         val tickBelow = (2.5f * s).roundToInt()
-        val gap = (14f * s).roundToInt()
+        val gap = (10f * s).roundToInt()
         val above = max(baseline, if (tickP != null) tickAbove else 0)
         val below = max(timeP.height - baseline, if (tickP != null) tickBelow else 0)
         val width = timeP.width + if (tickP != null) gap + tickP.width else 0
@@ -324,13 +326,14 @@ internal fun WaQuote(
 }
 
 // Text bubble metrics of the current design, measured on 1080 px wide screenshots (reference pixels).
-private const val TEXT_PAD_L = 32f
-private const val TEXT_PAD_R = 33.5f
+private const val TEXT_PAD_L_IN = 32f
+private const val TEXT_PAD_L_OUT = 31.5f
+private const val TEXT_PAD_R = 34.2f
 /** Space between the end of the last text line and the time. */
-private const val META_GAP = 20f
+private const val META_GAP = 22f
 /** Distance from the right edge of the bubble to the time (incoming) or to the ticks (outgoing). */
-private const val META_INSET_IN = 33f
-private const val META_INSET_OUT = 20.1f
+private const val META_INSET_IN = 32.55f
+private const val META_INSET_OUT = 20.85f
 /** Top of the bubble to the first text baseline (no quote), and from the bottom of the quote block to it. */
 private const val TEXT_FIRST_BASELINE = 60.6f
 private const val QUOTE_TO_FIRST_BASELINE = 61.8f
@@ -346,6 +349,17 @@ private const val QUOTED_MIN_WIDTH_OUT = 362.6f
 private const val EMOJI_TEXT_TOP = 28.3f
 private const val EMOJI_BOTTOM_PAD = 25f
 private const val EMOJI_TIME_ABOVE_BOTTOM = 18f
+/**
+ * Emoji inside a line of text (reference pixels): the box reserved for one, the size of the artwork, how much taller a
+ * line that holds one gets, and a nudge down. Emoji on their own are sized from the font instead.
+ */
+private const val INLINE_EMOJI_BOX = 55f
+private const val INLINE_EMOJI_IMAGE = 55f
+private const val INLINE_EMOJI_LINE_EXTRA = 17.8f
+private const val INLINE_EMOJI_DY = 0.8f
+private const val EMOJI_ONLY_BOX = 64f / 60f
+private const val EMOJI_ONLY_IMAGE = 61.5f / 60f
+private const val EMOJI_ONLY_DY = -1.4f / 60f
 
 /**
  * Text bubble content: optional quote on top, message text, and the time/ticks tucked into the bottom-right corner.
@@ -365,13 +379,28 @@ internal fun WaTextBubbleBody(
     emojiOnly: Boolean = false
 ) {
     val p = LocalWaPalette.current
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 32)
     val style = textStyle.copy(color = p.text)
+    val spans = rememberEmojiSpans(text)
+    val bitmaps = rememberEmojiBitmaps(spans)
+    val holder = remember { RichTextHolder() }
     Layout(
         modifier = modifier,
         content = {
             if (header != null) header(Modifier.layoutId("quote"))
-            if (text.isNotEmpty()) WaEmojiText(text, modifier = Modifier.layoutId("text"), style = style, emojiScale = 1.0f)
+            if (text.isNotEmpty()) {
+                // The text is measured and painted by layoutRichText / drawRichText (emoji artwork, wrapping, shrink-wrap).
+                Spacer(
+                    Modifier
+                        .layoutId("text")
+                        .semantics { contentDescription = text }
+                        .drawBehind {
+                            val layout = holder.layout
+                            val metrics = holder.metrics
+                            if (layout != null && metrics != null) drawRichText(layout, bitmaps.value, metrics)
+                        }
+                )
+            }
             meta(Modifier.layoutId("meta"))
         }
     ) { measurables, constraints ->
@@ -381,7 +410,7 @@ internal fun WaTextBubbleBody(
         val textM = measurables.firstOrNull { it.layoutId == "text" }
         val metaM = measurables.first { it.layoutId == "meta" }
 
-        val padL = r(TEXT_PAD_L)
+        val padL = r(if (outgoing) TEXT_PAD_L_OUT else TEXT_PAD_L_IN)
         val padR = r(TEXT_PAD_R)
         // Space around the header (quote block, or photo): the quote block has its own measured insets.
         val headL = if (quoted) r(QUOTE_INSET_L) else r(11f)
@@ -410,24 +439,27 @@ internal fun WaTextBubbleBody(
         } else {
             var textW = 0
             var textH = 0
+            var textFloatH = 0f
             var lastRight = 0
-            var firstBase = 0f
-            var lastBase = 0f
+            var refAscent = 0f
+            var refDescent = 0f
             var textP: Placeable? = null
             if (textM != null) {
-                val res = measurer.measure(
-                    text = text,
-                    style = style,
-                    softWrap = true,
-                    constraints = Constraints(maxWidth = textMax),
-                    layoutDirection = layoutDirection,
-                    density = this
-                )
-                textW = res.size.width
-                textH = res.size.height
-                lastRight = ceil(res.getLineRight(res.lineCount - 1)).toInt()
-                firstBase = res.getLineBaseline(0)
-                lastBase = res.getLineBaseline(res.lineCount - 1)
+                val fontPx = style.fontSize.toPx()
+                val metrics = if (emojiOnly) {
+                    EmojiMetrics(fontPx * EMOJI_ONLY_BOX, fontPx * EMOJI_ONLY_IMAGE, 0f, fontPx * EMOJI_ONLY_DY)
+                } else {
+                    EmojiMetrics(INLINE_EMOJI_BOX * s, INLINE_EMOJI_IMAGE * s, INLINE_EMOJI_LINE_EXTRA * s, INLINE_EMOJI_DY * s)
+                }
+                val rich = layoutRichText(text, spans, measurer, style, textMax, metrics, this, layoutDirection)
+                holder.layout = rich
+                holder.metrics = metrics
+                textW = rich.width
+                textFloatH = rich.height
+                textH = ceil(rich.height).toInt()
+                lastRight = ceil(rich.lines.last().right).toInt()
+                refAscent = rich.refAscent
+                refDescent = rich.refDescent
                 textP = textM.measure(Constraints.fixed(textW, textH))
             }
 
@@ -464,16 +496,19 @@ internal fun WaTextBubbleBody(
                 var hF: Float
                 if (emojiOnly) {
                     textY = EMOJI_TEXT_TOP * s
-                    hF = textY + textH + EMOJI_BOTTOM_PAD * s
+                    hF = textY + textFloatH + EMOJI_BOTTOM_PAD * s
                     timeBase = hF - EMOJI_TIME_ABOVE_BOTTOM * s
                 } else {
+                    // The distances were measured from baselines of plain lines. Anchoring the top of the text box
+                    // to the first baseline and its bottom to the time lets a line that holds an emoji, which is
+                    // taller, push the baseline down and the time further away, as WhatsApp does.
                     val firstBaseAbs = if (quoteP != null) {
                         headT + quoteP.height + QUOTE_TO_FIRST_BASELINE * s
                     } else {
                         TEXT_FIRST_BASELINE * s
                     }
-                    textY = firstBaseAbs - firstBase
-                    val lastBaseAbs = textY + lastBase
+                    textY = firstBaseAbs - refAscent
+                    val lastBaseAbs = textY + textFloatH - refDescent
                     if (metaOnLastLine) {
                         timeBase = lastBaseAbs + TIME_BELOW_TEXT_INLINE * s
                         hF = timeBase + BOTTOM_BELOW_TIME_INLINE * s

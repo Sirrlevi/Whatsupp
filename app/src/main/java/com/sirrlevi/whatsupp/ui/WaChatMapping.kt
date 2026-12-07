@@ -5,7 +5,7 @@ import com.sirrlevi.whatsupp.data.MessageEntity
 
 /** Vertical gaps in reference pixels: tight inside a run from one sender, wider when the sender changes. */
 // Vertical gaps between chat rows (reference pixels, measured on 1080 px wide screenshots).
-private const val GAP_SAME_SIDE = 8.5f
+private const val GAP_SAME_SIDE = 8f
 private const val GAP_NEW_RUN = 30f
 private const val GAP_AFTER_DAY = 42f
 private const val GAP_NOTICE = 40f
