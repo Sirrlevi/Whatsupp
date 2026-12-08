@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -64,7 +65,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -622,34 +625,79 @@ private fun WaDeletedBody(m: WaBubble) {
     }
 }
 
-// Reaction badge of the current design (reference pixels): 73 px high with a 3.5 px ring in the top bar colour.
+// Reaction badge of the current design, measured on the reference screenshots (reference pixels): 73 px high, a ring in
+// the top bar colour (3 px at the sides and on top, 4 px below) around a 71 x 66 px badge, and the emoji painted at
+// 41 px, a little left of and below the middle of the badge.
 private const val CHIP_H = 73f
-private const val CHIP_RING = 3.5f
+private const val CHIP_RING_SIDE = 3f
+private const val CHIP_RING_TOP = 3f
+private const val CHIP_RING_BOTTOM = 4f
+/** Room for one emoji, and the size its picture is painted at inside that room. */
 private const val CHIP_EMOJI = 43f
+private const val CHIP_EMOJI_IMAGE = 41f
+private const val CHIP_EMOJI_DX = -1.05f
+private const val CHIP_EMOJI_DY = 1.45f
 private const val CHIP_PAD_X = 14f
 /** How far the badge hangs below the bubble, and the room kept free under a reacted row. */
 private const val CHIP_BELOW_BUBBLE = 61.85f
 private const val CHIP_ROW_SPACE = 60.3f
+/** The badge sits 1.4 px in from the bubble edge, measured to the edge of its fill, so the (thinner) ring adds 1 px. */
+private const val CHIP_EDGE_INSET = 2.4f
 
 /** Round emoji badge that overlaps the bottom edge of a bubble. */
 @Composable
 internal fun WaReactionChip(reactions: List<String>, modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
     val ring = if (p.dark) p.topBar else p.wallpaper
+    val fill = p.incoming
+    val shown = reactions.take(3)
+    val fillW = shown.size * CHIP_EMOJI + 2 * CHIP_PAD_X
+    val fillH = CHIP_H - CHIP_RING_TOP - CHIP_RING_BOTTOM
     Row(
         modifier
+            .width((fillW + 2 * CHIP_RING_SIDE).px)
             .height(CHIP_H.px)
-            .background(ring, RoundedCornerShape((CHIP_H / 2).px))
-            .padding(CHIP_RING.px)
-            .background(p.incoming, RoundedCornerShape(((CHIP_H - 2 * CHIP_RING) / 2).px))
-            .padding(horizontal = CHIP_PAD_X.px),
+            .drawBehind {
+                // Drawn with exact (fractional) sizes: layout padding would round the ring to whole pixels.
+                val s = density / REFERENCE_DENSITY
+                drawRoundRect(ring, size = size, cornerRadius = CornerRadius(size.height / 2f))
+                drawRoundRect(
+                    fill,
+                    topLeft = Offset(CHIP_RING_SIDE * s, CHIP_RING_TOP * s),
+                    size = Size(fillW * s, fillH * s),
+                    cornerRadius = CornerRadius(fillH * s / 2f)
+                )
+            }
+            .padding(start = (CHIP_RING_SIDE + CHIP_PAD_X).px, top = CHIP_RING_TOP.px, bottom = CHIP_RING_BOTTOM.px),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        reactions.take(3).forEach { emoji ->
-            Box(Modifier.size(CHIP_EMOJI.px), contentAlignment = Alignment.Center) {
-                WaEmojiText(emoji, style = WaText.reaction, emojiScale = 1.0f)
-            }
+        shown.forEach { emoji -> WaChipEmoji(emoji, Modifier.size(width = CHIP_EMOJI.px, height = fillH.px)) }
+    }
+}
+
+/** One emoji of the badge: its WhatsApp artwork painted at an exact size and position (no text layout involved). */
+@Composable
+private fun WaChipEmoji(emoji: String, modifier: Modifier = Modifier) {
+    val spans = rememberEmojiSpans(emoji)
+    val bitmaps by rememberEmojiBitmaps(spans)
+    if (spans.isEmpty()) {
+        // No artwork packaged (or not read yet): the system emoji.
+        Box(modifier, contentAlignment = Alignment.Center) { WaEmojiText(emoji, style = WaText.reaction, emojiScale = 1.0f) }
+        return
+    }
+    val image = bitmaps[spans.first().asset]
+    Canvas(modifier) {
+        if (image == null) return@Canvas
+        val s = density / REFERENCE_DENSITY
+        val side = CHIP_EMOJI_IMAGE * s
+        val left = size.width / 2f - side / 2f + CHIP_EMOJI_DX * s
+        val top = size.height / 2f - side / 2f + CHIP_EMOJI_DY * s
+        withTransform({
+            translate(left, top)
+            scale(side / image.width, side / image.height, pivot = Offset.Zero)
+        }) {
+            drawImage(image, filterQuality = FilterQuality.High)
         }
     }
 }
@@ -992,7 +1040,7 @@ internal fun WaMessageRow(
                             m.reactions,
                             Modifier
                                 .align(if (m.outgoing) Alignment.BottomEnd else Alignment.BottomStart)
-                                .offset(x = if (m.outgoing) (-1.4f).px else 1.4f.px, y = CHIP_BELOW_BUBBLE.px)
+                                .offset(x = if (m.outgoing) (-CHIP_EDGE_INSET).px else CHIP_EDGE_INSET.px, y = CHIP_BELOW_BUBBLE.px)
                         )
                     }
                 }
