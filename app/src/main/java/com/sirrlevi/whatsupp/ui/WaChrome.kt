@@ -272,9 +272,9 @@ internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = 
 internal fun WaDateChip(label: String, modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
     // Rounded label with air above it (the bubble before it must not touch it) and the usual gap below.
-    Box(modifier.fillMaxWidth().padding(top = 30.px), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(top = 21.px), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.height(64.px).clip(RoundedCornerShape(21.px)).background(p.dateChip).padding(horizontal = 24.px),
+            Modifier.height(66.px).clip(RoundedCornerShape(19.px)).background(p.dateChip).padding(horizontal = 25.px),
             contentAlignment = Alignment.Center
         ) {
             BasicText(label, style = WaText.dateChip.copy(color = p.dateChipText), maxLines = 1, softWrap = false)

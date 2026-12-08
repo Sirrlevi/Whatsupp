@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -90,6 +91,8 @@ internal fun WaChatScaffold(
             Column(Modifier.fillMaxWidth().background(p.topBar)) {
                 Spacer(topInset.fillMaxWidth())
                 topBar()
+                // The real toolbar ends in a one pixel line.
+                Spacer(Modifier.fillMaxWidth().height(1.px).background(p.divider))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 list(Modifier.fillMaxSize())

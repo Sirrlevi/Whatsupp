@@ -116,6 +116,7 @@ import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.WaEmojiText
 import com.sirrlevi.whatsupp.ui.WaMediaViewer
+import com.sirrlevi.whatsupp.ui.WhatsAppEmojiAssets
 import com.sirrlevi.whatsupp.ui.WhatsAppEmojiPickerDialog
 import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
 import androidx.compose.material.icons.outlined.Call
@@ -152,6 +153,7 @@ import com.sirrlevi.whatsupp.ui.WaNewChatFab
 import com.sirrlevi.whatsupp.ui.WaSearchField
 import com.sirrlevi.whatsupp.ui.WaDensityRoot
 import com.sirrlevi.whatsupp.ui.WaDoodleWallpaper
+import com.sirrlevi.whatsupp.ui.rememberWallpaperIsAlreadyDark
 import com.sirrlevi.whatsupp.ui.WaInputBar
 import com.sirrlevi.whatsupp.ui.WaMessageList
 import com.sirrlevi.whatsupp.ui.WaPalettes
@@ -204,6 +206,10 @@ class MainActivity : ComponentActivity() {
         WallpaperState.defaultUri = preferences.getString("default_chat_wallpaper", null)
         ThemeState.systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         sharedChat.value = chatUriFrom(intent)
+        // Read the emoji catalogue in the background now, so the first chat that opens already draws its emoji
+        // with the WhatsApp artwork instead of showing the system emoji for a frame.
+        val appContext = applicationContext
+        Thread { WhatsAppEmojiAssets.loadCatalog(appContext) }.apply { isDaemon = true }.start()
         setContent {
             val scheme = if (ThemeState.isDark) {
                 darkColorScheme(
@@ -919,18 +925,22 @@ internal fun ChatScreen(
                 bottomInset = Modifier,
                 wallpaper = {
                     if (!wallpaperUri.isNullOrBlank()) {
+                        // WhatsApp's own dark wallpaper is already nearly black; dimming it again would erase it.
+                        val showAsIs = ThemeState.isDark && rememberWallpaperIsAlreadyDark(wallpaperUri)
                         AsyncImage(
                             model = wallpaperUri,
                             contentDescription = "Chat wallpaper",
                             modifier = Modifier.matchParentSize(),
                             contentScale = ContentScale.Crop,
-                            alpha = if (ThemeState.isDark) 0.42f else 0.56f
+                            alpha = if (showAsIs) 1f else if (ThemeState.isDark) 0.42f else 0.56f
                         )
-                        Box(
-                            Modifier.matchParentSize().background(
-                                if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
+                        if (!showAsIs) {
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    if (ThemeState.isDark) Color.Black.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.24f)
+                                )
                             )
-                        )
+                        }
                     } else {
                         WaDoodleWallpaper(Modifier.matchParentSize())
                     }

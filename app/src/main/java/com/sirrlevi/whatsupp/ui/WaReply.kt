@@ -32,7 +32,7 @@ internal fun WaReplyPreview(quote: WaQuote, onClose: () -> Unit, modifier: Modif
             .background(p.pill, RoundedCornerShape(40.px))
             .padding(14.px)
     ) {
-        WaQuote(quote, false, Modifier.fillMaxWidth())
+        WaQuote(quote, false, Modifier.fillMaxWidth(), radius = 26f)
         Box(
             Modifier
                 .align(Alignment.TopEnd)

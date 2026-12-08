@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -89,6 +90,9 @@ internal object WhatsAppEmojiAssets {
         }
     }
 
+    /** The catalogue if it has been read already (no disk access), so emoji can be drawn on the very first frame. */
+    fun peekCatalog(): List<WhatsAppEmoji>? = cachedCatalog
+
     fun loadCatalog(context: Context): List<WhatsAppEmoji> {
         cachedCatalog?.let { return it }
         return synchronized(this) {
@@ -117,6 +121,9 @@ internal object WhatsAppEmojiAssets {
             loaded
         }
     }
+
+    /** The artwork if it has been decoded already (no disk access), so a bubble can draw it on its very first frame. */
+    fun peekImage(asset: String): ImageBitmap? = imageCache.get(asset)
 
     fun loadImage(context: Context, asset: String): ImageBitmap? {
         imageCache.get(asset)?.let { return it }
@@ -149,10 +156,55 @@ internal object WhatsAppEmojiAssets {
 @Composable
 internal fun rememberWhatsAppEmojiCatalog(): List<WhatsAppEmoji> {
     val context = LocalContext.current.applicationContext
-    val catalog by produceState(initialValue = emptyList<WhatsAppEmoji>(), key1 = context) {
-        value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadCatalog(context) }
+    // Seeded from the cache: once the catalogue has been read, every text shows its artwork on its first frame
+    // instead of drawing the system emoji for a frame and then jumping to the WhatsApp artwork.
+    val catalog by produceState(initialValue = WhatsAppEmojiAssets.peekCatalog().orEmpty(), key1 = context) {
+        if (value.isEmpty()) value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadCatalog(context) }
     }
     return catalog
+}
+
+/** One emoji artwork inside a text: [start] until [end] are UTF-16 offsets into the text. */
+internal data class EmojiSpan(val start: Int, val end: Int, val asset: String)
+
+internal fun findEmojiSpans(text: String, candidatesByFirstCodePoint: Map<Int, List<WhatsAppEmoji>>): List<EmojiSpan> {
+    if (candidatesByFirstCodePoint.isEmpty()) return emptyList()
+    val found = ArrayList<EmojiSpan>()
+    var offset = 0
+    while (offset < text.length) {
+        val codePoint = text.codePointAt(offset)
+        val match = candidatesByFirstCodePoint[codePoint]?.firstOrNull { text.startsWith(it.unicode, offset) }
+        if (match != null) {
+            found.add(EmojiSpan(offset, offset + match.unicode.length, match.asset))
+            offset += match.unicode.length
+        } else {
+            offset += Character.charCount(codePoint)
+        }
+    }
+    return found
+}
+
+@Composable
+internal fun rememberEmojiSpans(text: String): List<EmojiSpan> {
+    val catalog = rememberWhatsAppEmojiCatalog()
+    val index = remember(catalog) { WhatsAppEmojiAssets.indexCatalog(catalog) }
+    return remember(text, index) { findEmojiSpans(text, index) }
+}
+
+/** Artwork of the given emoji, keyed by asset name. Anything already decoded is there on the first frame. */
+@Composable
+internal fun rememberEmojiBitmaps(spans: List<EmojiSpan>): State<Map<String, ImageBitmap>> {
+    val context = LocalContext.current.applicationContext
+    val assets = remember(spans) { spans.map { it.asset }.distinct() }
+    val ready = remember(assets) { assets.mapNotNull { a -> WhatsAppEmojiAssets.peekImage(a)?.let { a to it } }.toMap() }
+    return produceState(initialValue = ready, assets) {
+        value = ready
+        if (assets.isNotEmpty() && ready.size < assets.size) {
+            value = withContext(Dispatchers.IO) {
+                buildMap { for (a in assets) WhatsAppEmojiAssets.loadImage(context, a)?.let { put(a, it) } }
+            }
+        }
+    }
 }
 
 /**
@@ -190,9 +242,9 @@ internal fun WaEmojiText(
                         placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                     )
                 ) { alternateText ->
-                    val bitmap by produceState<ImageBitmap?>(initialValue = null, asset) {
-                        value = withContext(Dispatchers.IO) {
-                            WhatsAppEmojiAssets.loadImage(context, asset)
+                    val bitmap by produceState<ImageBitmap?>(initialValue = WhatsAppEmojiAssets.peekImage(asset), asset) {
+                        if (value == null) {
+                            value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadImage(context, asset) }
                         }
                     }
                     if (bitmap != null) {
@@ -253,9 +305,9 @@ internal fun WaEmojiAssetImage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current.applicationContext
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, emoji.asset) {
-        value = withContext(Dispatchers.IO) {
-            WhatsAppEmojiAssets.loadImage(context, emoji.asset)
+    val bitmap by produceState<ImageBitmap?>(initialValue = WhatsAppEmojiAssets.peekImage(emoji.asset), emoji.asset) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadImage(context, emoji.asset) }
         }
     }
     if (bitmap != null) {
