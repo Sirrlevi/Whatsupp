@@ -1,5 +1,6 @@
 package com.sirrlevi.whatsupp.screenshots
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.WaBubble
 import com.sirrlevi.whatsupp.ui.WaChatItem
@@ -29,6 +31,8 @@ import com.sirrlevi.whatsupp.ui.WaPalettes
 import com.sirrlevi.whatsupp.ui.WaQuote
 import com.sirrlevi.whatsupp.ui.WaScrollFab
 import com.sirrlevi.whatsupp.ui.WaTopBar
+import com.sirrlevi.whatsupp.ui.WhatsAppEmojiAssets
+import com.sirrlevi.whatsupp.ui.findEmojiSpans
 import com.sirrlevi.whatsupp.ui.px
 import org.junit.Rule
 import org.junit.Test
@@ -68,7 +72,23 @@ class ChatRenderTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) enableDrawing(v.getChildAt(i))
     }
 
+    /**
+     * Reads the emoji catalogue and decodes the artwork the scenes use before anything is drawn. On a phone the
+     * catalogue is read when the app starts; without this the first frame of a test would show system emoji.
+     */
+    private fun preloadEmoji() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val catalog = WhatsAppEmojiAssets.loadCatalog(context)
+        val index = WhatsAppEmojiAssets.indexCatalog(catalog)
+        val used = "\u2764\uFE0F\u2764\uD83D\uDC4D\uD83D\uDE22\uD83D\uDE2D\uD83D\uDDFF\uD83D\uDE11\uD83D\uDE02" +
+            "\uD83D\uDD25\uD83E\uDD79"
+        val spans = findEmojiSpans(used, index)
+        println("EMOJI preload: catalogue=" + catalog.size + " artwork=" + spans.size)
+        spans.forEach { WhatsAppEmojiAssets.loadImage(context, it.asset) }
+    }
+
     private fun render(name: String, content: @Composable () -> Unit) {
+        preloadEmoji()
         // Drive the clock by hand: nothing may wait for "idle", so an endless animation cannot hang the test.
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -362,6 +382,22 @@ class ChatRenderTest {
                 msg("5", true, "\uD83D\uDD25\uD83D\uDD25", "10:03 PM", 8f, false, status = "DELIVERED"),
                 msg("6", false, "\uD83D\uDE2D", "10:03 PM", 30f, true),
                 msg("7", false, "ok", "10:03 PM", 30f, true)
+            )
+        )
+    }
+
+    /** Hearts as a reaction (with and without the variation selector), inside a text and on their own. */
+    @Test
+    fun n_replicaHearts() {
+        replica(
+            "replica_hearts",
+            listOf(
+                WaChatItem.Day("Today"),
+                msg("1", true, "Pagal \u2764\uFE0F", "10:01 PM", 30f, true, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
+                msg("2", false, "Hmm \u2764 sach me", "10:02 PM", 30f, true, reactions = listOf("\u2764")),
+                msg("3", false, "\u2764\uFE0F", "10:03 PM", 30f, true),
+                msg("4", true, "Ok", "10:04 PM", 30f, true, status = "DELIVERED", reactions = listOf("\uD83D\uDC4D")),
+                msg("5", false, "Haan", "10:05 PM", 30f, true, reactions = listOf("\uD83D\uDE22"))
             )
         )
     }

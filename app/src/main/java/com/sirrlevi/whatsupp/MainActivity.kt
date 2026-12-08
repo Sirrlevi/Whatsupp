@@ -116,6 +116,7 @@ import com.sirrlevi.whatsupp.ui.ChatFormatting
 import com.sirrlevi.whatsupp.ui.LocalWaPalette
 import com.sirrlevi.whatsupp.ui.WaEmojiText
 import com.sirrlevi.whatsupp.ui.WaMediaViewer
+import com.sirrlevi.whatsupp.ui.WhatsAppEmojiAssets
 import com.sirrlevi.whatsupp.ui.WhatsAppEmojiPickerDialog
 import com.sirrlevi.whatsupp.ui.rememberChatTransferHost
 import androidx.compose.material.icons.outlined.Call
@@ -205,6 +206,10 @@ class MainActivity : ComponentActivity() {
         WallpaperState.defaultUri = preferences.getString("default_chat_wallpaper", null)
         ThemeState.systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         sharedChat.value = chatUriFrom(intent)
+        // Read the emoji catalogue in the background now, so the first chat that opens already draws its emoji
+        // with the WhatsApp artwork instead of showing the system emoji for a frame.
+        val appContext = applicationContext
+        Thread { WhatsAppEmojiAssets.loadCatalog(appContext) }.apply { isDaemon = true }.start()
         setContent {
             val scheme = if (ThemeState.isDark) {
                 darkColorScheme(

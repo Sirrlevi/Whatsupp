@@ -90,6 +90,9 @@ internal object WhatsAppEmojiAssets {
         }
     }
 
+    /** The catalogue if it has been read already (no disk access), so emoji can be drawn on the very first frame. */
+    fun peekCatalog(): List<WhatsAppEmoji>? = cachedCatalog
+
     fun loadCatalog(context: Context): List<WhatsAppEmoji> {
         cachedCatalog?.let { return it }
         return synchronized(this) {
@@ -153,8 +156,10 @@ internal object WhatsAppEmojiAssets {
 @Composable
 internal fun rememberWhatsAppEmojiCatalog(): List<WhatsAppEmoji> {
     val context = LocalContext.current.applicationContext
-    val catalog by produceState(initialValue = emptyList<WhatsAppEmoji>(), key1 = context) {
-        value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadCatalog(context) }
+    // Seeded from the cache: once the catalogue has been read, every text shows its artwork on its first frame
+    // instead of drawing the system emoji for a frame and then jumping to the WhatsApp artwork.
+    val catalog by produceState(initialValue = WhatsAppEmojiAssets.peekCatalog().orEmpty(), key1 = context) {
+        if (value.isEmpty()) value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadCatalog(context) }
     }
     return catalog
 }
@@ -237,9 +242,9 @@ internal fun WaEmojiText(
                         placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                     )
                 ) { alternateText ->
-                    val bitmap by produceState<ImageBitmap?>(initialValue = null, asset) {
-                        value = withContext(Dispatchers.IO) {
-                            WhatsAppEmojiAssets.loadImage(context, asset)
+                    val bitmap by produceState<ImageBitmap?>(initialValue = WhatsAppEmojiAssets.peekImage(asset), asset) {
+                        if (value == null) {
+                            value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadImage(context, asset) }
                         }
                     }
                     if (bitmap != null) {
@@ -300,9 +305,9 @@ internal fun WaEmojiAssetImage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current.applicationContext
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, emoji.asset) {
-        value = withContext(Dispatchers.IO) {
-            WhatsAppEmojiAssets.loadImage(context, emoji.asset)
+    val bitmap by produceState<ImageBitmap?>(initialValue = WhatsAppEmojiAssets.peekImage(emoji.asset), emoji.asset) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { WhatsAppEmojiAssets.loadImage(context, emoji.asset) }
         }
     }
     if (bitmap != null) {
