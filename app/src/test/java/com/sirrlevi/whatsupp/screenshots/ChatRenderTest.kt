@@ -245,6 +245,11 @@ class ChatRenderTest {
         WaBubble(id, outgoing, text, kind, null, time, "READ", false, emptyList(), null, true, gap)
     )
 
+    private fun mediaFull(
+        id: String, outgoing: Boolean, kind: String, text: String, time: String, gap: Float,
+        status: String = "READ", quote: WaQuote? = null
+    ) = WaChatItem.Msg(WaBubble(id, outgoing, text, kind, null, time, status, false, emptyList(), quote, true, gap))
+
     private val mediaItems = listOf(
         WaChatItem.Day("November 24, 2026"),
         msg("1", false, "This message was deleted", "6:41 PM", 30f, true),
@@ -252,9 +257,9 @@ class ChatRenderTest {
         msg("3", true, "😂", "6:43 PM", 30f, true),
         msg("3b", true, "🗿😭", "6:43 PM", 8f, true),
         msg("3c", false, "😭", "6:43 PM", 30f, true),
-        media("4", false, "STICKER", "", "6:44 PM", 30f),
-        media("5", true, "IMAGE", "", "6:45 PM", 30f),
-        media("6", false, "IMAGE", "Look at this", "6:46 PM", 30f),
+        media("4", false, "STICKER", "", "6:44 PM", 26.2f),
+        media("5", true, "IMAGE", "", "6:45 PM", 37.6f),
+        media("6", false, "IMAGE", "Look at this", "6:46 PM", 23.45f),
         WaChatItem.Day("November 25, 2026"),
         msg("7", false, "Good morning", "9:01 AM", 30f, true),
     )
@@ -413,6 +418,47 @@ class ChatRenderTest {
                 msg("3", true, "\uD83D\uDE22", "8:01 PM", 8f, false, status = "DELIVERED"),
                 msg("4", false, "Us us", "8:54 PM", 23.45f, true, quote = WaQuote(you, true, "Wali feelings agyi")),
                 msg("5", false, "Main toh coffee pine aaya hu", "8:54 PM", 8f, false)
+            )
+        )
+    }
+
+    /** A photo on the wallpaper after a date chip, then a reply, as in the fourth reference screenshot. */
+    @Test
+    fun p_replicaPhoto() {
+        replica(
+            "replica_photo",
+            listOf(
+                WaChatItem.Day("Today"),
+                mediaFull("1", true, "IMAGE", "", "12:29 AM", 37.6f, status = "DELIVERED"),
+                msg("2", false, "Sud fir", "12:29 AM", 23.45f, true),
+                mediaFull("3", false, "IMAGE", "", "12:33 AM", 37.6f)
+            )
+        )
+    }
+
+    /** A sticker after a text bubble, then a reply, as in the second reference screenshot. */
+    @Test
+    fun q_replicaSticker() {
+        replica(
+            "replica_sticker",
+            listOf(
+                msg("1", false, "Hota toh add krta", "12:32 AM", 30f, true),
+                mediaFull("2", false, "STICKER", "", "12:32 AM", 26.2f),
+                msg("3", true, "Maine ss liya", "12:32 AM", 23.45f, true, status = "DELIVERED"),
+                mediaFull("4", true, "STICKER", "", "12:33 AM", 26.2f, status = "DELIVERED")
+            )
+        )
+    }
+
+    /** A photo that replies to a message sits in a bubble: quote block above, photo centred, plain time below. */
+    @Test
+    fun r_replicaPhotoReply() {
+        replica(
+            "replica_photo_reply",
+            listOf(
+                WaChatItem.Day("Today"),
+                mediaFull("1", false, "IMAGE", "", "9:30 PM", 30f, quote = WaQuote(you, true, "Sud")),
+                mediaFull("2", true, "IMAGE", "", "9:31 PM", 30f, status = "DELIVERED", quote = WaQuote(pavan, false, "Sud fir"))
             )
         )
     }

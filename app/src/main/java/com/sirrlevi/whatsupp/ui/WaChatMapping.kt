@@ -7,8 +7,14 @@ import com.sirrlevi.whatsupp.data.MessageEntity
 // Vertical gaps between chat rows (reference pixels, measured on 1080 px wide screenshots).
 private const val GAP_SAME_SIDE = 8f
 private const val GAP_NEW_RUN = 30f
-/** After a lone emoji the next run starts 23.45 px below its time pill (measured on a reference screenshot). */
-private const val GAP_NEW_RUN_AFTER_LONE_EMOJI = 23.45f
+/**
+ * After a lone emoji, or a photo / sticker on the wallpaper, the next run starts 23.45 px below its time pill (measured
+ * on the reference screenshots).
+ */
+private const val GAP_NEW_RUN_AFTER_FLOATING = 23.45f
+/** A photo, video or GIF on the wallpaper starts 37.6 px below the row above, a sticker 26.2 px (measured). */
+private const val GAP_BEFORE_PHOTO = 37.6f
+private const val GAP_BEFORE_STICKER = 26.2f
 private const val GAP_AFTER_DAY = 42f
 private const val GAP_NOTICE = 40f
 
@@ -49,8 +55,11 @@ internal fun buildChatItems(
         val sameRun = !newDay && previous != null && previous.outgoing == message.outgoing &&
             previous.kind != "CALL" && message.kind != "CALL" && previous.kind != "NOTICE"
         val quoted = message.replyToId?.let { byId[it] }
-        val afterLoneEmoji = previous != null && previous.kind != "NOTICE" &&
-            isLoneEmoji(previous.kind, previous.replyToId?.let { byId[it] } != null, previous.body)
+        val floating = isFloatingMedia(message.kind, quoted != null, message.body)
+        val before = previous
+        val beforeQuoted = before?.replyToId?.let { byId[it] } != null
+        val afterFloating = before != null && before.kind != "NOTICE" &&
+            (isLoneEmoji(before.kind, beforeQuoted, before.body) || isFloatingMedia(before.kind, beforeQuoted, before.body))
         items.add(
             WaChatItem.Msg(
                 WaBubble(
@@ -74,9 +83,10 @@ internal fun buildChatItems(
                     },
                     tail = !sameRun,
                     gapAbove = when {
+                        floating -> if (message.kind == "STICKER") GAP_BEFORE_STICKER else GAP_BEFORE_PHOTO
                         newDay || previous == null -> GAP_AFTER_DAY
                         sameRun -> GAP_SAME_SIDE
-                        afterLoneEmoji -> GAP_NEW_RUN_AFTER_LONE_EMOJI
+                        afterFloating -> GAP_NEW_RUN_AFTER_FLOATING
                         else -> GAP_NEW_RUN
                     },
                     extra = message.extra,

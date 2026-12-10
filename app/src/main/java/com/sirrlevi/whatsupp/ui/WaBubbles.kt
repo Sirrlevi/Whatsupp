@@ -24,11 +24,9 @@ import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,6 +85,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Plain data for one message bubble, so the bubble UI can be drawn (and rendered in tests) without a database. */
 internal data class WaQuote(
@@ -369,6 +368,22 @@ private const val EMOJI_ONLY_IMAGE = 62.3f / 60f
 private const val EMOJI_ONLY_DY = -0.6f / 60f
 private const val EMOJI_ONLY_DX = -1.7f / 60f
 
+// A photo, video, GIF or sticker inside a bubble (it also holds a quote or a caption), measured on the reference
+// screenshots (reference pixels): the media is centred, 344 px wide in a bubble 355 px wide (5 px on the left, 6 on the
+// right); with a quote the quote block starts 10.25 px below the top and the media 35.9 px below the quote block; the
+// time is plain text 8.5 px above the bottom, 44.5 px under the media, and sits 5 px closer to the edge than in a text
+// bubble.
+private const val MEDIA_BUBBLE_SIDES = 11f
+private const val MEDIA_PAD_TOP = 5f
+private const val MEDIA_QUOTE_TOP = 10.25f
+private const val MEDIA_QUOTE_TO_MEDIA = 35.9f
+private const val MEDIA_TO_BOTTOM = 44.5f
+private const val MEDIA_TIME_ABOVE_BOTTOM = 8.5f
+private const val MEDIA_META_INSET_IN = 27.55f
+private const val MEDIA_META_INSET_OUT = 15.85f
+/** Bottom of a photo to the first baseline of its caption. */
+private const val MEDIA_TO_FIRST_BASELINE = 57f
+
 /**
  * Text bubble content: optional quote on top, message text, and the time/ticks tucked into the bottom-right corner.
  * When the last line of text has no room left for the time, the time moves to its own row, as in the reference.
@@ -381,7 +396,7 @@ internal fun WaTextBubbleBody(
     header: (@Composable (Modifier) -> Unit)?,
     meta: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
-    overlayMeta: Boolean = false,
+    media: (@Composable (Modifier) -> Unit)? = null,
     textStyle: TextStyle = WaText.message,
     quoted: Boolean = false,
     emojiOnly: Boolean = false
@@ -396,6 +411,7 @@ internal fun WaTextBubbleBody(
         modifier = modifier,
         content = {
             if (header != null) header(Modifier.layoutId("quote"))
+            if (media != null) media(Modifier.layoutId("media"))
             if (text.isNotEmpty()) {
                 // The text is measured and painted by layoutRichText / drawRichText (emoji artwork, wrapping, shrink-wrap).
                 Spacer(
@@ -416,6 +432,7 @@ internal fun WaTextBubbleBody(
         fun r(v: Float) = (v * s).roundToInt()
         val quoteM = measurables.firstOrNull { it.layoutId == "quote" }
         val textM = measurables.firstOrNull { it.layoutId == "text" }
+        val mediaM = measurables.firstOrNull { it.layoutId == "media" }
         val metaM = measurables.first { it.layoutId == "meta" }
 
         val padL = r(if (outgoing) TEXT_PAD_L_OUT else TEXT_PAD_L_IN)
@@ -423,7 +440,7 @@ internal fun WaTextBubbleBody(
         // Space around the header (quote block, or photo): the quote block has its own measured insets.
         val headL = if (quoted) r(QUOTE_INSET_L) else r(11f)
         val headR = if (quoted) r(QUOTE_INSET_R) else r(11f)
-        val headT = if (quoted) r(QUOTE_INSET_T) else r(11f)
+        val headT = if (quoted) r(if (mediaM != null) MEDIA_QUOTE_TOP else QUOTE_INSET_T) else r(11f)
         val inset = r(11f)
         val maxBubble = min(r(BUBBLE_MAX_WIDTH), constraints.maxWidth)
         val metaP = metaM.measure(Constraints())
@@ -431,20 +448,7 @@ internal fun WaTextBubbleBody(
         val metaGap = r(META_GAP)
         val textMax = maxBubble - padL - padR
 
-        if (overlayMeta && textM == null && quoteM != null) {
-            val natural = min(quoteM.maxIntrinsicWidth(Constraints.Infinity), maxBubble - 2 * inset) + 2 * inset
-            val ow = min(max(natural, metaP.width + 2 * inset), maxBubble)
-            val headerP = quoteM.measure(Constraints.fixedWidth(ow - 2 * inset))
-            val oh = headerP.height + 2 * inset
-            val baseline = metaP[LastBaseline]
-            layout(ow, oh) {
-                headerP.placeRelative(inset, inset)
-                metaP.placeRelative(
-                    ow - inset - r(16f) - metaP.width,
-                    oh - inset - r(12f) - baseline - r(6f)
-                )
-            }
-        } else {
+        run {
             var textW = 0
             var textH = 0
             var textFloatH = 0f
@@ -485,12 +489,32 @@ internal fun WaTextBubbleBody(
                 w = max(w, natural)
                 if (quoted) w = max(w, r(if (outgoing) QUOTED_MIN_WIDTH_OUT else QUOTED_MIN_WIDTH_IN))
             }
+            val mediaP = mediaM?.measure(Constraints())
+            if (mediaP != null) w = max(w, mediaP.width + r(MEDIA_BUBBLE_SIDES))
             w = min(w, maxBubble)
             val quoteP = quoteM?.measure(Constraints.fixedWidth(w - headL - headR))
             val metaBaseline = metaP[LastBaseline]
+            // The photo or sticker is centred; it starts below the quote block, or near the top without one.
+            val mediaX = if (mediaP != null) (w - mediaP.width) / 2 else 0
+            val mediaY = when {
+                mediaP == null -> 0
+                quoteP != null -> headT + quoteP.height + r(MEDIA_QUOTE_TO_MEDIA)
+                else -> r(MEDIA_PAD_TOP)
+            }
+            val mediaBottom = if (mediaP != null) mediaY + mediaP.height else 0
 
-            if (textM == null) {
-                // Header (photo, file) with the time on a row of its own underneath.
+            if (textM == null && mediaP != null) {
+                // Photo or sticker (with a quote above it): the time is plain text near the bottom corner.
+                val h = mediaBottom + r(MEDIA_TO_BOTTOM)
+                val metaY = h - r(MEDIA_TIME_ABOVE_BOTTOM) - metaBaseline
+                val metaR = r(if (outgoing) MEDIA_META_INSET_OUT else MEDIA_META_INSET_IN)
+                layout(w, h) {
+                    quoteP?.placeRelative(headL, headT)
+                    mediaP.placeRelative(mediaX, mediaY)
+                    metaP.placeRelative(w - metaR - metaP.width, metaY)
+                }
+            } else if (textM == null) {
+                // Header (file) with the time on a row of its own underneath.
                 val textY = headT + (quoteP?.height ?: 0) + r(11.7f)
                 val h = textY + r(25.3f)
                 val metaY = h - r(19.5f) - metaBaseline
@@ -510,10 +534,10 @@ internal fun WaTextBubbleBody(
                     // The distances were measured from baselines of plain lines. Anchoring the top of the text box
                     // to the first baseline and its bottom to the time lets a line that holds an emoji, which is
                     // taller, push the baseline down and the time further away, as WhatsApp does.
-                    val firstBaseAbs = if (quoteP != null) {
-                        headT + quoteP.height + QUOTE_TO_FIRST_BASELINE * s
-                    } else {
-                        TEXT_FIRST_BASELINE * s
+                    val firstBaseAbs = when {
+                        mediaP != null -> mediaBottom + MEDIA_TO_FIRST_BASELINE * s
+                        quoteP != null -> headT + quoteP.height + QUOTE_TO_FIRST_BASELINE * s
+                        else -> TEXT_FIRST_BASELINE * s
                     }
                     textY = firstBaseAbs - refAscent
                     val lastBaseAbs = textY + textFloatH - refDescent
@@ -537,6 +561,7 @@ internal fun WaTextBubbleBody(
                 val metaY = (timeBase - metaBaseline).roundToInt()
                 layout(w, h) {
                     quoteP?.placeRelative(headL, headT)
+                    mediaP?.placeRelative(mediaX, mediaY)
                     textP?.placeRelative(padL, textY.roundToInt())
                     metaP.placeRelative(w - metaInsetR - metaP.width, metaY)
                 }
@@ -905,11 +930,21 @@ private fun rememberVideoFrame(uri: String?): ImageBitmap? {
     return frame
 }
 
-private val OverlayMetaColor = Color(0xFFE9EDEF)
+// Photo, video, GIF and sticker boxes: square corners, 344 px on a side for a square picture (measured on the reference
+// screenshots; a sticker's artwork sits inside its 344 px box with a margin of its own). Other shapes keep the area of
+// that square, so a 4:3 picture is about 397 x 298.
+private const val MEDIA_SIDE = 344f
 
-/** Photo / video / voice / file block shown at the top of a bubble. */
+/** Width and height (reference pixels) of a photo with the given width / height ratio. */
+internal fun mediaBoxSize(ratio: Float): Pair<Float, Float> {
+    val r = if (ratio.isFinite() && ratio > 0f) ratio.coerceIn(0.5f, 2f) else 1f
+    val root = sqrt(r)
+    return Pair(MEDIA_SIDE * root, MEDIA_SIDE / root)
+}
+
+/** Photo / video / sticker / file block: shown at the top of a bubble, or on the wallpaper with its time pill. */
 @Composable
-private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
+private fun WaMediaHeader(m: WaBubble) {
     val p = LocalWaPalette.current
     val context = LocalContext.current.applicationContext
     when (m.kind) {
@@ -918,15 +953,14 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
             val frame = if (m.kind == "VIDEO") rememberVideoFrame(m.attachmentUri) else null
             val known = remember(m.attachmentUri) { m.attachmentUri?.let { mediaRatios[it] } }
             var ratio by remember(m.attachmentUri, m.extra) {
-                mutableStateOf(stored ?: known ?: boundsRatio(context, m.attachmentUri, m.kind) ?: 0.75f)
+                mutableStateOf(stored ?: known ?: boundsRatio(context, m.attachmentUri, m.kind) ?: 1f)
             }
             if (frame != null) ratio = frame.width.toFloat() / frame.height
-            val shown = ratio.coerceIn(0.45f, 2.2f)
+            val (boxW, boxH) = mediaBoxSize(ratio)
             Box(
                 Modifier
-                    .width(min(676f, 896f * shown).px)
-                    .aspectRatio(shown)
-                    .clip(RoundedCornerShape(16.5.px))
+                    .width(boxW.px)
+                    .height(boxH.px)
                     .background(p.quoteIncoming)
             ) {
                 if (frame != null) {
@@ -956,19 +990,10 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(96.px))
                     }
                 }
-                if (overlay) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(150.px)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000))))
-                    )
-                }
             }
         }
         "STICKER" -> Box(
-            Modifier.width(354.px).height(354.px),
+            Modifier.size(MEDIA_SIDE.px),
             contentAlignment = Alignment.Center
         ) {
             if (!m.attachmentUri.isNullOrBlank()) {
@@ -997,6 +1022,90 @@ private fun WaMediaHeader(m: WaBubble, overlay: Boolean) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+// A photo, video, GIF or sticker on its own (no caption, no quote) has no bubble. Measured on the reference screenshots
+// (reference pixels): an invisible block 5 px wider than the picture on each side and 5 px above it; the time pill (the
+// same one as under a lone emoji) hangs 3.2 px over the bottom of the picture, 4.4 px short of the block's right edge
+// whichever side the message is on, and ends the block. A 87 px forward button sits 24 px away on the open side, 2 px
+// above the middle of the block.
+private const val FLOAT_PAD = 5f
+private const val FLOAT_PILL_OVERLAP = 3.2f
+private const val FLOAT_PILL_EDGE = 4.4f
+internal const val FORWARD_GAP = 24f
+internal const val FORWARD_DY = -2f
+
+/** Fractional pill position worked out while measuring the block, read when it is drawn (px of the block). */
+private class FloatingMediaGeometry {
+    var pillLeft = 0f
+    var pillTop = 0f
+    var pillRight = 0f
+    var pillBottom = 0f
+    var pillRadius = 0f
+}
+
+/** True for a photo, video, GIF or sticker that stands on the wallpaper: no caption and no quote. */
+internal fun isFloatingMedia(kind: String, hasQuote: Boolean, text: String): Boolean {
+    if (hasQuote) return false
+    return kind == "STICKER" || ((kind == "IMAGE" || kind == "VIDEO" || kind == "GIF") && text.isBlank())
+}
+
+@Composable
+private fun WaFloatingMedia(m: WaBubble, modifier: Modifier = Modifier) {
+    val p = LocalWaPalette.current
+    val outgoing = m.outgoing
+    val fill = if (outgoing) p.outgoing else p.incoming
+    val ink = if (outgoing) p.metaOutgoing else p.metaIncoming
+    val holder = remember { FloatingMediaGeometry() }
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(Modifier.layoutId("media")) { WaMediaHeader(m) }
+            // The pill is a layer of its own so it paints over the bottom edge of the picture and under the time.
+            Spacer(
+                Modifier.layoutId("pill").drawBehind {
+                    drawRoundRect(
+                        fill,
+                        topLeft = Offset(holder.pillLeft, holder.pillTop),
+                        size = Size(holder.pillRight - holder.pillLeft, holder.pillBottom - holder.pillTop),
+                        cornerRadius = CornerRadius(holder.pillRadius)
+                    )
+                }
+            )
+            BasicText(m.time, Modifier.layoutId("time"), style = WaText.time.copy(color = ink), maxLines = 1, softWrap = false)
+            if (outgoing) WaTicks(m.status, if (m.status == "READ") p.tickRead else ink, Modifier.layoutId("ticks"))
+        }
+    ) { measurables, _ ->
+        val s = density / REFERENCE_DENSITY
+        fun r(v: Float) = (v * s).roundToInt()
+        val mediaP = measurables.first { it.layoutId == "media" }.measure(Constraints())
+        val timeP = measurables.first { it.layoutId == "time" }.measure(Constraints())
+        val tickP = measurables.firstOrNull { it.layoutId == "ticks" }?.measure(Constraints())
+        val pad = r(FLOAT_PAD)
+        val width = mediaP.width + 2 * pad
+        val pillTop = pad + mediaP.height - FLOAT_PILL_OVERLAP * s
+        val height = (pillTop + LONE_PILL_H * s).roundToInt()
+        val pillLayer = measurables.first { it.layoutId == "pill" }.measure(Constraints.fixed(width, height))
+
+        val contentW = timeP.width + (if (tickP != null) LONE_TICK_GAP * s + tickP.width else 0f)
+        val pillW = LONE_PAD_INNER * s + contentW + (if (tickP != null) LONE_PAD_OUTER else LONE_PAD_INNER) * s
+        val pillRight = width - FLOAT_PILL_EDGE * s
+        val pillLeft = pillRight - pillW
+        holder.pillLeft = pillLeft
+        holder.pillTop = pillTop
+        holder.pillRight = pillRight
+        holder.pillBottom = pillTop + LONE_PILL_H * s
+        holder.pillRadius = LONE_PILL_RADIUS * s
+
+        val baselineY = (pillTop + (LONE_BASELINE - LONE_PILL_TOP) * s).roundToInt()
+        val timeX = (pillLeft + LONE_PAD_INNER * s).roundToInt()
+        layout(width, height) {
+            mediaP.place(pad, pad)
+            pillLayer.place(0, 0)
+            timeP.place(timeX, baselineY - timeP[LastBaseline])
+            tickP?.place(timeX + timeP.width + (LONE_TICK_GAP * s).roundToInt(), baselineY - r(LONE_TICK_ABOVE))
         }
     }
 }
@@ -1036,7 +1145,9 @@ internal fun WaMessageRow(
     val isCall = m.kind == "CALL"
     val isVoice = m.kind == "AUDIO"
     val hasMedia = m.kind in setOf("IMAGE", "VIDEO", "FILE", "GIF", "STICKER")
-    val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF") && m.text.isBlank() && m.quote == null
+    // Photos, videos, GIFs and stickers with no caption and no quote stand on the wallpaper without a bubble.
+    val floatingMedia = isFloatingMedia(m.kind, m.quote != null, m.text)
+    val pictureInBubble = hasMedia && m.kind != "FILE"
     val emojiOnly = !hasMedia && !isCall && !isVoice && m.quote == null && isEmojiOnly(m.text)
     // One emoji on its own sits on the wallpaper with no bubble, only the time pill; two or three go in a bubble.
     val singleEmoji = isLoneEmoji(m.kind, m.quote != null, m.text)
@@ -1088,8 +1199,8 @@ internal fun WaMessageRow(
                 val forwardable = m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF" || m.kind == "STICKER"
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 if (forwardable && m.outgoing) {
-                    WaForwardButton()
-                    Spacer(Modifier.width(24.px))
+                    WaForwardButton(Modifier.offset(y = FORWARD_DY.px))
+                    Spacer(Modifier.width(FORWARD_GAP.px))
                 }
                 Box(
                     if (onLongClick != null || onClick != null) Modifier.pointerInput(onClick, onLongClick) {
@@ -1099,48 +1210,36 @@ internal fun WaMessageRow(
                         )
                     } else Modifier
                 ) {
-                    if (m.kind == "STICKER") {
-                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-                            WaMediaHeader(m, overlay = false)
-                            WaPill(
-                                m.time,
-                                tickStatus = if (m.outgoing) m.status else null,
-                                background = if (m.outgoing) p.outgoing else p.incoming,
-                                textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
-                                verticalPadding = 20f
-                            )
-                        }
+                    if (floatingMedia) {
+                        WaFloatingMedia(m)
                     } else if (singleEmoji) {
                         WaLoneEmoji(m)
                     } else {
-                        val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || hasMedia) {
+                        val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || (hasMedia && !pictureInBubble)) {
                             { mod: Modifier ->
                                 Column(mod) {
                                     if (m.quote != null) WaQuote(m.quote, m.outgoing, Modifier.fillMaxWidth())
-                                    if (m.quote != null && hasMedia) Spacer(Modifier.height(11.px))
-                                    if (hasMedia) WaMediaHeader(m, overlay)
+                                    if (m.quote != null && hasMedia && !pictureInBubble) Spacer(Modifier.height(11.px))
+                                    if (hasMedia && !pictureInBubble) WaMediaHeader(m)
                                 }
                             }
                         } else null
+                        val media: (@Composable (Modifier) -> Unit)? =
+                            if (pictureInBubble) { mod: Modifier -> Box(mod) { WaMediaHeader(m) } } else null
                         Box(Modifier.background(if (m.outgoing) p.outgoing else p.incoming, WaBubbleShape(m.outgoing, m.tail))) {
                             when {
                                 isCall -> WaCallBody(m)
                                 isVoice -> WaVoiceBody(m)
                                 m.kind == "TEXT" && m.quote == null && isDeletedPlaceholder(m.text) -> WaDeletedBody(m)
                                 else -> WaTextBubbleBody(
-                                    text = if (m.kind == "FILE") "" else m.text,
+                                    text = if (m.kind == "FILE" || m.kind == "STICKER") "" else m.text,
                                     textStyle = if (emojiOnly) emojiStyle(m.text) else WaText.message,
                                     emojiOnly = emojiOnly,
                                     quoted = m.quote != null,
                                     outgoing = m.outgoing,
                                     header = header,
-                                    overlayMeta = overlay,
-                                    meta = { mod ->
-                                        WaMeta(
-                                            m.time, m.edited, m.outgoing, m.status, mod,
-                                            colorOverride = if (overlay) OverlayMetaColor else null
-                                        )
-                                    }
+                                    media = media,
+                                    meta = { mod -> WaMeta(m.time, m.edited, m.outgoing, m.status, mod) }
                                 )
                             }
                         }
@@ -1155,8 +1254,8 @@ internal fun WaMessageRow(
                     }
                 }
                 if (forwardable && !m.outgoing) {
-                    Spacer(Modifier.width(24.px))
-                    WaForwardButton()
+                    Spacer(Modifier.width(FORWARD_GAP.px))
+                    WaForwardButton(Modifier.offset(y = FORWARD_DY.px))
                 }
                 }
                 if (m.reactions.isNotEmpty()) Spacer(Modifier.height(CHIP_ROW_SPACE.px))
