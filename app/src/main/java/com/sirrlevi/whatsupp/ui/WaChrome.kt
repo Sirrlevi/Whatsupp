@@ -323,7 +323,7 @@ internal fun WaDoodleWallpaper(modifier: Modifier = Modifier) {
             while (x < size.width + cellW) {
                 val h = abs(row * 7919 + col * 104729 + 13) % 9973
                 val centre = Offset(x + (((h % 31) - 15) * s), y + ((((h / 31) % 31) - 15) * s))
-                val radius = (DOODLE_ICON_R + (h % 5) * 2.5f) * s
+                val radius = (DOODLE_ICON_R + (h % 5) * 2f) * s
                 val tilt = (((h / 3) % 61) - 30).toFloat()
                 withTransform({ rotate(tilt, centre) }) {
                     drawDoodle((h / 7) % DOODLE_KINDS, centre, radius, p.doodle, stroke)
@@ -349,10 +349,10 @@ internal fun WaDoodleWallpaper(modifier: Modifier = Modifier) {
 }
 
 private const val DOODLE_KINDS = 28
-private const val DOODLE_CELL_W = 140f
-private const val DOODLE_ROW_H = 106f
-private const val DOODLE_ICON_R = 38f
-private const val DOODLE_STROKE = 2.8f
+private const val DOODLE_CELL_W = 116f
+private const val DOODLE_ROW_H = 88f
+private const val DOODLE_ICON_R = 42f
+private const val DOODLE_STROKE = 3.0f
 
 /** Path builder in icon units: (0,0) is the icon centre, 1.0 is the icon radius, y grows downwards. */
 private class DoodlePath(private val cx: Float, private val cy: Float, private val r: Float) {
