@@ -326,7 +326,7 @@ internal fun WaDoodleWallpaper(modifier: Modifier = Modifier) {
                 val radius = (DOODLE_ICON_R + (h % 5) * 2f) * s
                 val tilt = (((h / 3) % 61) - 30).toFloat()
                 withTransform({ rotate(tilt, centre) }) {
-                    drawDoodle((h / 7) % DOODLE_KINDS, centre, radius, p.doodle, stroke)
+                    drawDoodle((row * 11 + col * 5 + h % 3) % DOODLE_KINDS, centre, radius, p.doodle, stroke)
                 }
                 // Small fillers in the gaps: beside this icon, and between this row and the next.
                 drawFiller(
