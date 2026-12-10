@@ -217,7 +217,7 @@ internal object WaText {
     val time = style(28.0f, 32f)
     val topBarName = style(38.5f, 46f)
     val topBarStatus = style(29f, 36f)
-    val input = style(41f, 48f)
+    val input = style(42f, 48f)
     val rupee = style(36f, 44f, FontWeight.Medium)
     val emojiLarge = style(102f, 120f)
     val emojiOne = style(100f, 118f)

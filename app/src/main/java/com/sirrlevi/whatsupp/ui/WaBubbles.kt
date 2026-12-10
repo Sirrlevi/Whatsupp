@@ -702,6 +702,125 @@ private fun WaChipEmoji(emoji: String, modifier: Modifier = Modifier) {
     }
 }
 
+// One emoji on its own: no bubble, the artwork sits on the wallpaper and the time is in a rounded pill under it.
+// Measured on the fifth reference screenshot (reference pixels): the artwork is 123.75 px (45 dp) square, centred
+// 61.11 px in from the outer edge of the row; the pill is 74.4 px high with 33.6 px corners and ends 4.31 px short of
+// that edge; the time is 22.55 px from the pill's inner end, the ticks follow after 9.2 px and end 20.5 px from the
+// outer end. Positions are in px from the top of the row, and the row is 241 px high.
+private const val LONE_W = 207f
+private const val LONE_ROW_H = 241f
+private const val LONE_ART = 123.75f
+private const val LONE_ART_CX = 61.11f
+private const val LONE_ART_TOP = 24.67f
+private const val LONE_PILL_EDGE = 4.31f
+private const val LONE_PILL_TOP = 166.55f
+private const val LONE_PILL_H = 74.4f
+private const val LONE_PILL_RADIUS = 33.6f
+private const val LONE_PAD_INNER = 22.55f
+private const val LONE_PAD_OUTER = 20.5f
+private const val LONE_TICK_GAP = 9.2f
+private const val LONE_BASELINE = 215.96f
+private const val LONE_TICK_ABOVE = 25f
+
+/** Fractional positions worked out while measuring the row, read when it is drawn (px of the row). */
+private class LoneEmojiGeometry {
+    var artLeft = 0f
+    var artTop = 0f
+    var artSide = 0f
+    var pillLeft = 0f
+    var pillTop = 0f
+    var pillRight = 0f
+    var pillBottom = 0f
+    var pillRadius = 0f
+}
+
+/** True for a message that is one emoji and nothing else: it is shown without a bubble. */
+internal fun isLoneEmoji(kind: String, hasQuote: Boolean, text: String): Boolean {
+    val plain = kind != "IMAGE" && kind != "VIDEO" && kind != "FILE" && kind != "GIF" && kind != "STICKER" &&
+        kind != "CALL" && kind != "AUDIO"
+    return plain && !hasQuote && isEmojiOnly(text) && emojiCount(text) == 1
+}
+
+/**
+ * The lone emoji row. Its WhatsApp artwork and the pill are painted with exact (fractional) sizes and positions, the
+ * time and the ticks are laid out as text on top of the pill.
+ */
+@Composable
+private fun WaLoneEmoji(m: WaBubble, modifier: Modifier = Modifier) {
+    val p = LocalWaPalette.current
+    val outgoing = m.outgoing
+    val fill = if (outgoing) p.outgoing else p.incoming
+    val ink = if (outgoing) p.metaOutgoing else p.metaIncoming
+    val emoji = m.text.trim()
+    val spans = rememberEmojiSpans(emoji)
+    val bitmaps by rememberEmojiBitmaps(spans)
+    val image = spans.firstOrNull()?.let { bitmaps[it.asset] }
+    val holder = remember { LoneEmojiGeometry() }
+    Layout(
+        modifier = modifier
+            .semantics { contentDescription = emoji }
+            .drawBehind {
+                if (image != null) {
+                    withTransform({
+                        translate(holder.artLeft, holder.artTop)
+                        scale(holder.artSide / image.width, holder.artSide / image.height, pivot = Offset.Zero)
+                    }) {
+                        drawImage(image, filterQuality = FilterQuality.High)
+                    }
+                }
+                drawRoundRect(
+                    fill,
+                    topLeft = Offset(holder.pillLeft, holder.pillTop),
+                    size = Size(holder.pillRight - holder.pillLeft, holder.pillBottom - holder.pillTop),
+                    cornerRadius = CornerRadius(holder.pillRadius)
+                )
+            },
+        content = {
+            if (spans.isEmpty()) {
+                // No artwork packaged (or not read yet): the system emoji.
+                Box(Modifier.layoutId("fallback"), contentAlignment = Alignment.Center) {
+                    WaEmojiText(emoji, style = WaText.emojiOne.copy(color = p.text), emojiScale = 1.0f)
+                }
+            }
+            BasicText(m.time, Modifier.layoutId("time"), style = WaText.time.copy(color = ink), maxLines = 1, softWrap = false)
+            if (outgoing) WaTicks(m.status, if (m.status == "READ") p.tickRead else ink, Modifier.layoutId("ticks"))
+        }
+    ) { measurables, _ ->
+        val s = density / REFERENCE_DENSITY
+        fun r(v: Float) = (v * s).roundToInt()
+        val timeP = measurables.first { it.layoutId == "time" }.measure(Constraints())
+        val tickP = measurables.firstOrNull { it.layoutId == "ticks" }?.measure(Constraints())
+        val width = r(LONE_W)
+        val height = r(LONE_ROW_H)
+        val artSide = LONE_ART * s
+        val artSideInt = artSide.roundToInt()
+        val fallbackP = measurables.firstOrNull { it.layoutId == "fallback" }
+            ?.measure(Constraints.fixed(artSideInt, artSideInt))
+
+        // The artwork and the pill lean towards the outer edge of the row: the right edge for my messages.
+        val artLeft = if (outgoing) width - (LONE_ART_CX * s) - artSide / 2f else LONE_ART_CX * s - artSide / 2f
+        val contentW = timeP.width + (if (tickP != null) LONE_TICK_GAP * s + tickP.width else 0f)
+        val pillW = LONE_PAD_INNER * s + contentW + (if (tickP != null) LONE_PAD_OUTER else LONE_PAD_INNER) * s
+        val pillLeft = if (outgoing) width - LONE_PILL_EDGE * s - pillW else LONE_PILL_EDGE * s
+        holder.artLeft = artLeft
+        holder.artTop = LONE_ART_TOP * s
+        holder.artSide = artSide
+        holder.pillLeft = pillLeft
+        holder.pillTop = LONE_PILL_TOP * s
+        holder.pillRight = pillLeft + pillW
+        holder.pillBottom = (LONE_PILL_TOP + LONE_PILL_H) * s
+        holder.pillRadius = LONE_PILL_RADIUS * s
+
+        val baselineY = r(LONE_BASELINE)
+        val timeX = (pillLeft + LONE_PAD_INNER * s).roundToInt()
+        layout(width, height) {
+            fallbackP?.place(artLeft.roundToInt(), (LONE_ART_TOP * s).roundToInt())
+            timeP.place(timeX, baselineY - timeP[LastBaseline])
+            tickP?.place(timeX + timeP.width + (LONE_TICK_GAP * s).roundToInt(), baselineY - r(LONE_TICK_ABOVE))
+        }
+    }
+}
+
 internal fun emojiStyle(text: String): TextStyle {
     var n = 0
     var i = 0
@@ -920,7 +1039,7 @@ internal fun WaMessageRow(
     val overlay = (m.kind == "IMAGE" || m.kind == "VIDEO" || m.kind == "GIF") && m.text.isBlank() && m.quote == null
     val emojiOnly = !hasMedia && !isCall && !isVoice && m.quote == null && isEmojiOnly(m.text)
     // One emoji on its own sits on the wallpaper with no bubble, only the time pill; two or three go in a bubble.
-    val singleEmoji = emojiOnly && emojiCount(m.text) == 1
+    val singleEmoji = isLoneEmoji(m.kind, m.quote != null, m.text)
 
     // Swipe to reply: the bubble follows the finger to the right, a reply hint appears, and letting go past the
     // threshold starts a reply to this message.
@@ -992,16 +1111,7 @@ internal fun WaMessageRow(
                             )
                         }
                     } else if (singleEmoji) {
-                        Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-                            WaEmojiText(m.text.trim(), style = WaText.emojiOne.copy(color = p.text), emojiScale = 1.0f)
-                            WaPill(
-                                m.time,
-                                tickStatus = if (m.outgoing) m.status else null,
-                                background = if (m.outgoing) p.outgoing else p.incoming,
-                                textColor = if (m.outgoing) p.metaOutgoing else p.metaIncoming,
-                                verticalPadding = 20f
-                            )
-                        }
+                        WaLoneEmoji(m)
                     } else {
                         val header: (@Composable (Modifier) -> Unit)? = if (m.quote != null || hasMedia) {
                             { mod: Modifier ->

@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -148,6 +149,12 @@ internal fun WaTopBar(
     }
 }
 
+// Message box geometry measured on the reference screenshot (reference pixels, relative to the box's top-left corner).
+private const val INPUT_PILL_X = 22f
+private const val INPUT_PILL_W = 878f
+private const val INPUT_MIC_X = 922f
+private const val INPUT_MIC_Y = -1.9f
+
 /**
  * Message box: a rounded pill with the emoji button, the text field, paperclip, rupee and camera icons, and the
  * round green button that is a microphone while the box is empty and a send arrow while there is text.
@@ -169,13 +176,23 @@ internal fun WaInputBar(
         Box(
             Modifier
                 .align(Alignment.TopStart)
-                .offset(x = 21.px, y = 0.px)
-                .width(878.5f.px)
+                .offset(x = INPUT_PILL_X.px, y = 0.px)
+                .width(INPUT_PILL_W.px)
                 .height(134.px)
-                .background(p.pill, RoundedCornerShape(67.px))
+                .drawBehind {
+                    // The pill is 133 px high and starts one pixel below the top of this 134 px frame, which is
+                    // what the icons and the text are centred in.
+                    val s = density / REFERENCE_DENSITY
+                    drawRoundRect(
+                        p.pill,
+                        topLeft = Offset(0f, 1f * s),
+                        size = Size(INPUT_PILL_W * s, 133f * s),
+                        cornerRadius = CornerRadius(66.5f * s)
+                    )
+                }
         ) {
             Box(
-                Modifier.align(Alignment.CenterStart).offset(x = (88f - 21f - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onEmoji),
+                Modifier.align(Alignment.CenterStart).offset(x = (88f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onEmoji),
                 contentAlignment = Alignment.Center
             ) {
                 WaStickerIcon(p.secondary)
@@ -183,7 +200,7 @@ internal fun WaInputBar(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = (155.5f - 21f).px)
+                    .offset(x = (153.5f - INPUT_PILL_X).px)
                     .width((if (empty) 330f else 560f).px)
             ) {
                 BasicTextField(
@@ -202,7 +219,7 @@ internal fun WaInputBar(
                 )
             }
             Box(
-                Modifier.align(Alignment.CenterStart).offset(x = (570f - 21f - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onAttach),
+                Modifier.align(Alignment.CenterStart).offset(x = (569.2f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onAttach),
                 contentAlignment = Alignment.Center
             ) {
                 attachMenu()
@@ -210,11 +227,11 @@ internal fun WaInputBar(
             }
             if (empty) {
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (702.75f - 21f - 33f).px).size(66.px),
+                    Modifier.align(Alignment.CenterStart).offset(x = (701.8f - INPUT_PILL_X - 33f).px).size(66.px),
                     contentAlignment = Alignment.Center
                 ) { WaRupeeIcon(p.secondary) }
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (834.8f - 21f - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onCamera),
+                    Modifier.align(Alignment.CenterStart).offset(x = (834.2f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onCamera),
                     contentAlignment = Alignment.Center
                 ) { WaCameraIcon(p.secondary) }
             }
@@ -222,7 +239,7 @@ internal fun WaInputBar(
         Box(
             Modifier
                 .align(Alignment.TopStart)
-                .offset(x = 921.px, y = 1.px)
+                .offset(x = INPUT_MIC_X.px, y = INPUT_MIC_Y.px)
                 .size(132.px)
                 .clip(CircleShape)
                 .background(p.green)

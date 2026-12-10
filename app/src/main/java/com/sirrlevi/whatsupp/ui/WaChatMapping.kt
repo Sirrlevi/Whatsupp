@@ -7,6 +7,8 @@ import com.sirrlevi.whatsupp.data.MessageEntity
 // Vertical gaps between chat rows (reference pixels, measured on 1080 px wide screenshots).
 private const val GAP_SAME_SIDE = 8f
 private const val GAP_NEW_RUN = 30f
+/** After a lone emoji the next run starts 23.45 px below its time pill (measured on a reference screenshot). */
+private const val GAP_NEW_RUN_AFTER_LONE_EMOJI = 23.45f
 private const val GAP_AFTER_DAY = 42f
 private const val GAP_NOTICE = 40f
 
@@ -47,6 +49,8 @@ internal fun buildChatItems(
         val sameRun = !newDay && previous != null && previous.outgoing == message.outgoing &&
             previous.kind != "CALL" && message.kind != "CALL" && previous.kind != "NOTICE"
         val quoted = message.replyToId?.let { byId[it] }
+        val afterLoneEmoji = previous != null && previous.kind != "NOTICE" &&
+            isLoneEmoji(previous.kind, previous.replyToId?.let { byId[it] } != null, previous.body)
         items.add(
             WaChatItem.Msg(
                 WaBubble(
@@ -69,7 +73,12 @@ internal fun buildChatItems(
                         )
                     },
                     tail = !sameRun,
-                    gapAbove = if (newDay || previous == null) GAP_AFTER_DAY else if (sameRun) GAP_SAME_SIDE else GAP_NEW_RUN,
+                    gapAbove = when {
+                        newDay || previous == null -> GAP_AFTER_DAY
+                        sameRun -> GAP_SAME_SIDE
+                        afterLoneEmoji -> GAP_NEW_RUN_AFTER_LONE_EMOJI
+                        else -> GAP_NEW_RUN
+                    },
                     extra = message.extra,
                     peerAvatarUri = contactAvatarUri,
                     myAvatarUri = myAvatarUri
