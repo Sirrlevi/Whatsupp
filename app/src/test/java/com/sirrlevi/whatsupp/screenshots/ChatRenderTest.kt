@@ -411,7 +411,7 @@ class ChatRenderTest {
                 msg("1", true, "Bhikari", "8:01 PM", 30f, true, status = "DELIVERED"),
                 msg("2", true, "Wali feelings agyi", "8:01 PM", 8f, false, status = "DELIVERED", reactions = listOf("\u2764\uFE0F")),
                 msg("3", true, "\uD83D\uDE22", "8:01 PM", 8f, false, status = "DELIVERED"),
-                msg("4", false, "Us us", "8:54 PM", 30f, true, quote = WaQuote(you, true, "Wali feelings agyi")),
+                msg("4", false, "Us us", "8:54 PM", 23.45f, true, quote = WaQuote(you, true, "Wali feelings agyi")),
                 msg("5", false, "Main toh coffee pine aaya hu", "8:54 PM", 8f, false)
             )
         )

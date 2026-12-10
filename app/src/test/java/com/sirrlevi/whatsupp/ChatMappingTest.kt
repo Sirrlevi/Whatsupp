@@ -49,6 +49,27 @@ class ChatMappingTest {
         assertEquals(30f, b[2].gapAbove, 0f)
     }
 
+    @Test fun nextRunAfterLoneEmojiStartsCloserToItsPill() {
+        val b = bubbles(
+            buildChatItems(
+                listOf(
+                    msg("a", true, at(18, 9, 0), body = "\uD83D\uDE22"),
+                    msg("b", false, at(18, 9, 1)),
+                    msg("c", false, at(18, 9, 2)),
+                    msg("d", true, at(18, 9, 3), body = "\uD83D\uDE22"),
+                    msg("e", true, at(18, 9, 4)),
+                    msg("f", false, at(18, 9, 5))
+                ),
+                "Sam"
+            )
+        )
+        // a lone emoji row ends in its time pill: the other side starts 23.45 px under it, the same side as usual
+        assertEquals(23.45f, b[1].gapAbove, 0f)
+        assertEquals(8f, b[2].gapAbove, 0f)
+        assertEquals(8f, b[4].gapAbove, 0f)
+        assertEquals(30f, b[5].gapAbove, 0f)
+    }
+
     @Test fun newDayStartsNewRunEvenForSameSender() {
         val b = bubbles(buildChatItems(listOf(msg("a", true, at(18, 23, 59)), msg("b", true, at(19, 0, 1))), "Sam"))
         assertTrue(b[1].tail)

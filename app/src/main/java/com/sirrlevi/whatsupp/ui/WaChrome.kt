@@ -200,7 +200,7 @@ internal fun WaInputBar(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = (155.5f - INPUT_PILL_X).px)
+                    .offset(x = (153.5f - INPUT_PILL_X).px)
                     .width((if (empty) 330f else 560f).px)
             ) {
                 BasicTextField(
@@ -219,7 +219,7 @@ internal fun WaInputBar(
                 )
             }
             Box(
-                Modifier.align(Alignment.CenterStart).offset(x = (570f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onAttach),
+                Modifier.align(Alignment.CenterStart).offset(x = (569.2f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onAttach),
                 contentAlignment = Alignment.Center
             ) {
                 attachMenu()
@@ -227,11 +227,11 @@ internal fun WaInputBar(
             }
             if (empty) {
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (702.75f - INPUT_PILL_X - 33f).px).size(66.px),
+                    Modifier.align(Alignment.CenterStart).offset(x = (701.8f - INPUT_PILL_X - 33f).px).size(66.px),
                     contentAlignment = Alignment.Center
                 ) { WaRupeeIcon(p.secondary) }
                 Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = (834.8f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onCamera),
+                    Modifier.align(Alignment.CenterStart).offset(x = (834.2f - INPUT_PILL_X - 33f).px).size(66.px).clip(CircleShape).clickable(onClick = onCamera),
                     contentAlignment = Alignment.Center
                 ) { WaCameraIcon(p.secondary) }
             }
