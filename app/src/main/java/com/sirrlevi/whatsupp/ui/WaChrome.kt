@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AttachFile
@@ -256,9 +257,9 @@ internal fun WaInputBar(
     }
 }
 
-/** Round "jump to newest" button with the unread badge. */
+/** Round "jump to newest" button with the unread badge; with [up] it is the "jump to the first message" button. */
 @Composable
-internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = Modifier, up: Boolean = false) {
     val p = LocalWaPalette.current
     Box(modifier.size(121.px, 116.px)) {
         Box(
@@ -271,7 +272,12 @@ internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = 
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.KeyboardDoubleArrowDown, contentDescription = "Scroll to latest", tint = p.fabIcon, modifier = Modifier.size(60.px))
+            Icon(
+                if (up) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown,
+                contentDescription = if (up) "Scroll to first message" else "Scroll to latest",
+                tint = p.fabIcon,
+                modifier = Modifier.size(60.px)
+            )
         }
         if (unread > 0) {
             Box(
