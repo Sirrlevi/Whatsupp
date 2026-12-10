@@ -379,7 +379,7 @@ private const val MEDIA_QUOTE_TOP = 10.25f
 private const val MEDIA_QUOTE_TO_MEDIA = 35.9f
 private const val MEDIA_TO_BOTTOM = 44.5f
 private const val MEDIA_TIME_ABOVE_BOTTOM = 8.5f
-private const val MEDIA_META_INSET_IN = 27.55f
+private const val MEDIA_META_INSET_IN = 26.9f
 private const val MEDIA_META_INSET_OUT = 15.85f
 /** Bottom of a photo to the first baseline of its caption. */
 private const val MEDIA_TO_FIRST_BASELINE = 57f
@@ -745,7 +745,7 @@ private const val LONE_PAD_INNER = 22.55f
 private const val LONE_PAD_OUTER = 20.5f
 private const val LONE_TICK_GAP = 9.2f
 private const val LONE_BASELINE = 215.96f
-private const val LONE_TICK_ABOVE = 25f
+private const val LONE_TICK_ABOVE = 24f
 
 /** Fractional positions worked out while measuring the row, read when it is drawn (px of the row). */
 private class LoneEmojiGeometry {
@@ -1034,6 +1034,9 @@ private fun WaMediaHeader(m: WaBubble) {
 private const val FLOAT_PAD = 5f
 private const val FLOAT_PILL_OVERLAP = 3.2f
 private const val FLOAT_PILL_EDGE = 4.4f
+/** Padding of the pill's text: the pill with ticks (my messages) is a little tighter than the one under a lone emoji. */
+private const val FLOAT_PAD_INNER_OUT = 21.4f
+private const val FLOAT_PAD_OUTER_OUT = 19.35f
 internal const val FORWARD_GAP = 24f
 internal const val FORWARD_DY = -2f
 
@@ -1090,7 +1093,9 @@ private fun WaFloatingMedia(m: WaBubble, modifier: Modifier = Modifier) {
         val pillLayer = measurables.first { it.layoutId == "pill" }.measure(Constraints.fixed(width, height))
 
         val contentW = timeP.width + (if (tickP != null) LONE_TICK_GAP * s + tickP.width else 0f)
-        val pillW = LONE_PAD_INNER * s + contentW + (if (tickP != null) LONE_PAD_OUTER else LONE_PAD_INNER) * s
+        val padInner = if (tickP != null) FLOAT_PAD_INNER_OUT else LONE_PAD_INNER
+        val padOuter = if (tickP != null) FLOAT_PAD_OUTER_OUT else LONE_PAD_INNER
+        val pillW = (padInner + padOuter) * s + contentW
         val pillRight = width - FLOAT_PILL_EDGE * s
         val pillLeft = pillRight - pillW
         holder.pillLeft = pillLeft
@@ -1100,7 +1105,7 @@ private fun WaFloatingMedia(m: WaBubble, modifier: Modifier = Modifier) {
         holder.pillRadius = LONE_PILL_RADIUS * s
 
         val baselineY = (pillTop + (LONE_BASELINE - LONE_PILL_TOP) * s).roundToInt()
-        val timeX = (pillLeft + LONE_PAD_INNER * s).roundToInt()
+        val timeX = (pillLeft + padInner * s).roundToInt()
         layout(width, height) {
             mediaP.place(pad, pad)
             pillLayer.place(0, 0)
