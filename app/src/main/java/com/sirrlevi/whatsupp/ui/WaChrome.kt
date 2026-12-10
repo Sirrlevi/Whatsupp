@@ -47,9 +47,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -300,7 +302,9 @@ internal fun WaDateChip(label: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Original doodle wallpaper (not WhatsApp's artwork): faint outline icons on a dark or light base.
+ * Original doodle wallpaper (not WhatsApp's artwork): a dense, hand-drawn-looking pattern of faint outline icons
+ * (everyday objects drawn here from scratch) with small rings, dots and diamonds between them, on a dark or light
+ * base. Ink colour, stroke weight and how much of the screen the ink covers follow the reference screenshots.
  * The pattern is deterministic so it never shifts between frames.
  */
 @Composable
@@ -308,86 +312,265 @@ internal fun WaDoodleWallpaper(modifier: Modifier = Modifier) {
     val p = LocalWaPalette.current
     Canvas(modifier.fillMaxSize().clipToBounds().background(p.wallpaper)) {
         val s = density / REFERENCE_DENSITY
-        val cell = 230f * s
-        val stroke = Stroke(width = 3.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val cellW = DOODLE_CELL_W * s
+        val rowH = DOODLE_ROW_H * s
+        val stroke = Stroke(width = DOODLE_STROKE * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         var row = 0
-        var y = 40f * s
-        while (y < size.height + cell) {
+        var y = 30f * s
+        while (y < size.height + rowH) {
             var col = 0
-            var x = (if (row % 2 == 0) 40f else 155f) * s
-            while (x < size.width + cell) {
-                val h = (row * 7919 + col * 104729 + 13) % 997
-                val jx = ((h % 61) - 30) * s
-                val jy = (((h / 7) % 61) - 30) * s
-                drawDoodle(h % 10, Offset(x + jx, y + jy), 46f * s, p.doodle, stroke)
-                x += cell
+            var x = (if (row % 2 == 0) 30f else 30f + DOODLE_CELL_W / 2f) * s
+            while (x < size.width + cellW) {
+                val h = abs(row * 7919 + col * 104729 + 13) % 9973
+                val centre = Offset(x + (((h % 31) - 15) * s), y + ((((h / 31) % 31) - 15) * s))
+                val radius = (DOODLE_ICON_R + (h % 5) * 2.5f) * s
+                val tilt = (((h / 3) % 61) - 30).toFloat()
+                withTransform({ rotate(tilt, centre) }) {
+                    drawDoodle((h / 7) % DOODLE_KINDS, centre, radius, p.doodle, stroke)
+                }
+                // Small fillers in the gaps: beside this icon, and between this row and the next.
+                drawFiller(
+                    (h / 11) % 5,
+                    Offset(x + (DOODLE_CELL_W / 2f + ((h / 5) % 21) - 10f) * s, y + (((h / 13) % 21) - 10f) * s),
+                    s, p.doodle, stroke
+                )
+                drawFiller(
+                    (h / 17) % 5,
+                    Offset(x + (DOODLE_CELL_W / 4f + ((h / 19) % 17) - 8f) * s, y + (DOODLE_ROW_H / 2f + ((h / 23) % 17) - 8f) * s),
+                    s, p.doodle, stroke
+                )
+                x += cellW
                 col++
             }
-            y += cell * 0.62f
+            y += rowH
             row++
         }
     }
 }
 
-private fun DrawScope.drawDoodle(kind: Int, c: Offset, r: Float, color: Color, stroke: Stroke) {
+private const val DOODLE_KINDS = 28
+private const val DOODLE_CELL_W = 140f
+private const val DOODLE_ROW_H = 106f
+private const val DOODLE_ICON_R = 38f
+private const val DOODLE_STROKE = 2.8f
+
+/** Path builder in icon units: (0,0) is the icon centre, 1.0 is the icon radius, y grows downwards. */
+private class DoodlePath(private val cx: Float, private val cy: Float, private val r: Float) {
+    val path = Path()
+    fun mv(x: Float, y: Float) = path.moveTo(cx + x * r, cy + y * r)
+    fun ln(x: Float, y: Float) = path.lineTo(cx + x * r, cy + y * r)
+    fun cu(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) =
+        path.cubicTo(cx + a * r, cy + b * r, cx + c * r, cy + d * r, cx + e * r, cy + f * r)
+    fun qd(a: Float, b: Float, c: Float, d: Float) =
+        path.quadraticBezierTo(cx + a * r, cy + b * r, cx + c * r, cy + d * r)
+    fun arc(x: Float, y: Float, rad: Float, start: Float, sweep: Float, move: Boolean) =
+        path.arcTo(
+            androidx.compose.ui.geometry.Rect(cx + (x - rad) * r, cy + (y - rad) * r, cx + (x + rad) * r, cy + (y + rad) * r),
+            start, sweep, move
+        )
+    fun close() = path.close()
+}
+
+private fun DrawScope.drawFiller(kind: Int, c: Offset, s: Float, color: Color, stroke: Stroke) {
     when (kind) {
-        0 -> drawCircle(color, r * 0.8f, c, style = stroke)
-        1 -> drawRoundRect(color, Offset(c.x - r * 1.1f, c.y - r * 0.55f), Size(r * 2.2f, r * 1.1f), CornerRadius(r * 0.55f), style = stroke)
-        2 -> { // sparkle
+        0 -> drawCircle(color, 9f * s, c, style = stroke)
+        1 -> drawCircle(color, 4.2f * s, c)
+        2 -> drawCircle(color, 13f * s, c, style = stroke)
+        3 -> {
+            val d = 10f * s
             val p = Path()
-            p.moveTo(c.x, c.y - r)
-            p.quadraticBezierTo(c.x, c.y, c.x + r, c.y)
-            p.quadraticBezierTo(c.x, c.y, c.x, c.y + r)
-            p.quadraticBezierTo(c.x, c.y, c.x - r, c.y)
-            p.quadraticBezierTo(c.x, c.y, c.x, c.y - r)
+            p.moveTo(c.x, c.y - d)
+            p.lineTo(c.x + d, c.y)
+            p.lineTo(c.x, c.y + d)
+            p.lineTo(c.x - d, c.y)
+            p.close()
             drawPath(p, color, style = stroke)
         }
-        3 -> { // heart
-            val p = Path()
-            p.moveTo(c.x, c.y + r * 0.9f)
-            p.cubicTo(c.x - r * 1.6f, c.y - r * 0.2f, c.x - r * 0.7f, c.y - r * 1.2f, c.x, c.y - r * 0.4f)
-            p.cubicTo(c.x + r * 0.7f, c.y - r * 1.2f, c.x + r * 1.6f, c.y - r * 0.2f, c.x, c.y + r * 0.9f)
-            drawPath(p, color, style = stroke)
+        else -> {
+            val d = 9f * s
+            drawLine(color, Offset(c.x - d, c.y), Offset(c.x + d, c.y), stroke.width, StrokeCap.Round)
+            drawLine(color, Offset(c.x, c.y - d), Offset(c.x, c.y + d), stroke.width, StrokeCap.Round)
         }
-        4 -> { // speech bubble
-            drawRoundRect(color, Offset(c.x - r, c.y - r * 0.7f), Size(r * 2f, r * 1.4f), CornerRadius(r * 0.4f), style = stroke)
-            val p = Path()
-            p.moveTo(c.x - r * 0.4f, c.y + r * 0.7f)
-            p.lineTo(c.x - r * 0.7f, c.y + r * 1.15f)
-            p.lineTo(c.x, c.y + r * 0.7f)
-            drawPath(p, color, style = stroke)
+    }
+}
+
+private fun DrawScope.drawDoodle(kind: Int, c: Offset, r: Float, color: Color, stroke: Stroke) {
+    fun o(x: Float, y: Float) = Offset(c.x + x * r, c.y + y * r)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, o(x1, y1), o(x2, y2), stroke.width, StrokeCap.Round)
+    fun ring(x: Float, y: Float, rad: Float) = drawCircle(color, rad * r, o(x, y), style = stroke)
+    fun dot(x: Float, y: Float, rad: Float) = drawCircle(color, rad * r, o(x, y))
+    fun box(x: Float, y: Float, w: Float, h: Float, corner: Float) =
+        drawRoundRect(color, o(x, y), Size(w * r, h * r), CornerRadius(corner * r), style = stroke)
+    fun shape(build: DoodlePath.() -> Unit) {
+        val d = DoodlePath(c.x, c.y, r)
+        d.build()
+        drawPath(d.path, color, style = stroke)
+    }
+    when (kind) {
+        0 -> { // smiley
+            ring(0f, 0f, 0.95f)
+            dot(-0.33f, -0.2f, 0.08f)
+            dot(0.33f, -0.2f, 0.08f)
+            shape { arc(0f, 0.05f, 0.55f, 25f, 130f, true) }
         }
-        5 -> { // crescent
+        1 -> { // cup with steam
+            shape {
+                mv(-0.7f, -0.3f); ln(-0.55f, 0.75f); qd(-0.5f, 0.95f, -0.2f, 0.95f); ln(0.3f, 0.95f)
+                qd(0.6f, 0.95f, 0.65f, 0.75f); ln(0.8f, -0.3f); close()
+            }
+            shape { mv(0.78f, -0.05f); cu(1.25f, -0.1f, 1.25f, 0.6f, 0.7f, 0.6f) }
+            shape { mv(-0.25f, -0.55f); qd(-0.45f, -0.75f, -0.25f, -0.95f) }
+            shape { mv(0.2f, -0.55f); qd(0f, -0.75f, 0.2f, -0.95f) }
+        }
+        2 -> { // apple
+            shape {
+                mv(0f, -0.45f); cu(-0.55f, -0.85f, -1f, -0.4f, -0.9f, 0.15f); cu(-0.8f, 0.75f, -0.35f, 1.05f, 0f, 0.85f)
+                cu(0.35f, 1.05f, 0.8f, 0.75f, 0.9f, 0.15f); cu(1f, -0.4f, 0.55f, -0.85f, 0f, -0.45f)
+            }
+            line(0f, -0.45f, 0.1f, -0.85f)
+            shape { mv(0.1f, -0.7f); qd(0.45f, -1f, 0.8f, -0.75f); qd(0.45f, -0.45f, 0.1f, -0.7f) }
+        }
+        3 -> { // camera
+            box(-1f, -0.5f, 2f, 1.2f, 0.22f)
+            ring(0f, 0.1f, 0.38f)
+            shape { mv(-0.4f, -0.5f); ln(-0.25f, -0.8f); ln(0.25f, -0.8f); ln(0.4f, -0.5f) }
+        }
+        4 -> { // key
+            ring(-0.6f, -0.35f, 0.38f)
+            line(-0.3f, -0.1f, 0.95f, 0.85f)
+            line(0.55f, 0.5f, 0.9f, 0.2f)
+            line(0.8f, 0.7f, 1.1f, 0.45f)
+        }
+        5 -> { // light bulb
+            shape { arc(0f, -0.25f, 0.65f, 130f, 280f, true) }
+            shape { mv(-0.418f, 0.248f); ln(-0.3f, 0.65f); ln(0.3f, 0.65f); ln(0.418f, 0.248f) }
+            line(-0.28f, 0.88f, 0.28f, 0.88f)
+        }
+        6 -> { // leaf
+            shape { mv(-0.9f, 0.8f); cu(-1f, -0.4f, 0.2f, -1f, 0.95f, -0.9f); cu(1f, -0.1f, 0.3f, 0.9f, -0.9f, 0.8f) }
+            line(-0.9f, 0.8f, 0.5f, -0.5f)
+        }
+        7 -> { // cloud
+            shape {
+                mv(-0.7f, 0.5f); cu(-1.2f, 0.5f, -1.2f, -0.3f, -0.6f, -0.3f); cu(-0.6f, -0.9f, 0.3f, -1f, 0.4f, -0.4f)
+                cu(1.1f, -0.5f, 1.2f, 0.5f, 0.6f, 0.5f); close()
+            }
+        }
+        8 -> { // star
+            shape {
+                for (i in 0 until 10) {
+                    val a = (i * 36 - 90) * PI / 180.0
+                    val rad = if (i % 2 == 0) 1f else 0.45f
+                    val x = (cos(a) * rad).toFloat()
+                    val y = (sin(a) * rad).toFloat()
+                    if (i == 0) mv(x, y) else ln(x, y)
+                }
+                close()
+            }
+        }
+        9 -> { // heart
+            shape {
+                mv(0f, 0.9f); cu(-1.6f, -0.2f, -0.7f, -1.2f, 0f, -0.4f); cu(0.7f, -1.2f, 1.6f, -0.2f, 0f, 0.9f)
+            }
+        }
+        10 -> { // speech bubble
+            box(-1f, -0.7f, 2f, 1.4f, 0.4f)
+            shape { mv(-0.4f, 0.7f); ln(-0.7f, 1.15f); ln(0f, 0.7f) }
+        }
+        11 -> { // crescent
             val p = Path()
             p.addArc(androidx.compose.ui.geometry.Rect(c.x - r, c.y - r, c.x + r, c.y + r), 60f, 240f)
             p.addArc(androidx.compose.ui.geometry.Rect(c.x - r * 0.45f, c.y - r * 0.85f, c.x + r * 1.15f, c.y + r * 0.75f), 290f, -220f)
             drawPath(p, color, style = stroke)
         }
-        6 -> { // triangle
-            val p = Path()
-            p.moveTo(c.x, c.y - r)
-            p.lineTo(c.x + r * 0.95f, c.y + r * 0.7f)
-            p.lineTo(c.x - r * 0.95f, c.y + r * 0.7f)
-            p.close()
-            drawPath(p, color, style = stroke)
-        }
-        7 -> { // lightning
-            val p = Path()
-            p.moveTo(c.x + r * 0.3f, c.y - r)
-            p.lineTo(c.x - r * 0.6f, c.y + r * 0.1f)
-            p.lineTo(c.x + r * 0.1f, c.y + r * 0.1f)
-            p.lineTo(c.x - r * 0.3f, c.y + r)
-            drawPath(p, color, style = stroke)
-        }
-        8 -> { // flower
-            for (i in 0 until 5) {
-                val a = (i * 72 - 90) * PI / 180.0
-                drawCircle(color, r * 0.38f, Offset(c.x + (cos(a) * r * 0.62f).toFloat(), c.y + (sin(a) * r * 0.62f).toFloat()), style = stroke)
+        12 -> { // sparkle
+            shape {
+                mv(0f, -1f); qd(0f, 0f, 1f, 0f); qd(0f, 0f, 0f, 1f); qd(0f, 0f, -1f, 0f); qd(0f, 0f, 0f, -1f)
             }
         }
-        else -> { // plus
-            drawLine(color, Offset(c.x - r * 0.8f, c.y), Offset(c.x + r * 0.8f, c.y), stroke.width, StrokeCap.Round)
-            drawLine(color, Offset(c.x, c.y - r * 0.8f), Offset(c.x, c.y + r * 0.8f), stroke.width, StrokeCap.Round)
+        13 -> { // flower
+            for (i in 0 until 5) {
+                val a = (i * 72 - 90) * PI / 180.0
+                ring((cos(a) * 0.62).toFloat(), (sin(a) * 0.62).toFloat(), 0.38f)
+            }
+            ring(0f, 0f, 0.16f)
+        }
+        14 -> { // envelope
+            box(-1f, -0.65f, 2f, 1.3f, 0.15f)
+            shape { mv(-1f, -0.6f); ln(0f, 0.15f); ln(1f, -0.6f) }
+        }
+        15 -> { // umbrella
+            shape { arc(0f, 0f, 0.95f, 180f, 180f, true) }
+            shape { mv(-0.95f, 0f); qd(-0.63f, 0.3f, -0.32f, 0f); qd(0f, 0.3f, 0.32f, 0f); qd(0.63f, 0.3f, 0.95f, 0f) }
+            shape { mv(0f, 0f); ln(0f, 0.8f); qd(0.02f, 1.05f, -0.32f, 0.98f) }
+        }
+        16 -> { // music note
+            line(-0.15f, 0.6f, -0.15f, -0.8f)
+            line(0.7f, 0.4f, 0.7f, -0.95f)
+            line(-0.15f, -0.8f, 0.7f, -0.95f)
+            ring(-0.45f, 0.65f, 0.3f)
+            ring(0.4f, 0.45f, 0.3f)
+        }
+        17 -> { // ice cream
+            ring(0f, -0.45f, 0.5f)
+            shape { mv(-0.45f, 0.05f); ln(0f, 0.95f); ln(0.45f, 0.05f) }
+            dot(0.05f, -1.05f, 0.09f)
+        }
+        18 -> { // gift
+            box(-0.8f, -0.15f, 1.6f, 0.95f, 0.08f)
+            box(-0.95f, -0.5f, 1.9f, 0.35f, 0.08f)
+            line(0f, -0.5f, 0f, 0.8f)
+            shape { mv(0f, -0.5f); cu(-0.6f, -1.1f, -0.8f, -0.5f, 0f, -0.5f) }
+            shape { mv(0f, -0.5f); cu(0.6f, -1.1f, 0.8f, -0.5f, 0f, -0.5f) }
+        }
+        19 -> { // bag
+            box(-0.8f, -0.3f, 1.6f, 1.3f, 0.15f)
+            shape { mv(-0.4f, -0.3f); cu(-0.4f, -1f, 0.4f, -1f, 0.4f, -0.3f) }
+        }
+        20 -> { // paper plane
+            shape { mv(-1f, -0.1f); ln(1f, -0.8f); ln(0.2f, 0.9f); ln(-0.1f, 0.2f); close() }
+            line(-0.1f, 0.2f, 1f, -0.8f)
+        }
+        21 -> { // wheel
+            ring(0f, 0f, 0.9f)
+            ring(0f, 0f, 0.18f)
+            for (i in 0 until 4) {
+                val a = i * 45 * PI / 180.0
+                val dx = (cos(a) * 0.9).toFloat()
+                val dy = (sin(a) * 0.9).toFloat()
+                line(-dx, -dy, dx, dy)
+            }
+        }
+        22 -> { // phone
+            box(-0.5f, -1f, 1f, 2f, 0.2f)
+            line(-0.15f, 0.75f, 0.15f, 0.75f)
+        }
+        23 -> { // clock
+            ring(0f, 0f, 0.95f)
+            line(0f, 0f, 0f, -0.6f)
+            line(0f, 0f, 0.45f, 0.2f)
+        }
+        24 -> { // lock
+            box(-0.75f, -0.1f, 1.5f, 1.15f, 0.15f)
+            shape { mv(-0.45f, -0.1f); ln(-0.45f, -0.45f); cu(-0.45f, -1.15f, 0.45f, -1.15f, 0.45f, -0.45f); ln(0.45f, -0.1f) }
+            dot(0f, 0.4f, 0.1f)
+        }
+        25 -> { // pencil
+            shape { mv(-1f, 0.9f); ln(-0.8f, 0.3f); ln(0.5f, -0.95f); ln(0.95f, -0.5f); ln(-0.35f, 0.8f); close() }
+            line(-0.8f, 0.3f, -0.35f, 0.8f)
+            line(0.3f, -0.75f, 0.75f, -0.3f)
+        }
+        26 -> { // fish
+            shape { mv(-1f, 0f); cu(-0.5f, -0.7f, 0.3f, -0.7f, 0.65f, 0f); cu(0.3f, 0.7f, -0.5f, 0.7f, -1f, 0f) }
+            shape { mv(0.65f, 0f); ln(1.05f, -0.45f); ln(1.05f, 0.45f); close() }
+            dot(-0.6f, -0.1f, 0.07f)
+        }
+        else -> { // sun
+            ring(0f, 0f, 0.45f)
+            for (i in 0 until 8) {
+                val a = i * 45 * PI / 180.0
+                line((cos(a) * 0.7).toFloat(), (sin(a) * 0.7).toFloat(), (cos(a) * 1f).toFloat(), (sin(a) * 1f).toFloat())
+            }
         }
     }
 }
