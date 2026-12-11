@@ -102,7 +102,7 @@ internal object WaPalettes {
         dark = true,
         topBar = Color(0xFF0B1014),
         wallpaper = Color(0xFF030708),
-        doodle = Color(0xFF12181B),
+        doodle = Color(0xFF101113),
         incoming = Color(0xFF1F262A),
         outgoing = Color(0xFF134D37),
         quoteIncoming = Color(0xFF1C2329),

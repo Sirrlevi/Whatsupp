@@ -22,8 +22,10 @@ class ChatMappingTest {
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    private fun msg(id: String, outgoing: Boolean, t: Long, body: String = id, reply: String? = null, deleted: Boolean = false) =
-        MessageEntity(id = id, contactId = "c", body = body, outgoing = outgoing, timestamp = t, replyToId = reply, isDeleted = deleted)
+    private fun msg(
+        id: String, outgoing: Boolean, t: Long, body: String = id, reply: String? = null, deleted: Boolean = false,
+        kind: String = "TEXT"
+    ) = MessageEntity(id = id, contactId = "c", body = body, kind = kind, outgoing = outgoing, timestamp = t, replyToId = reply, isDeleted = deleted)
 
     private fun bubbles(items: List<WaChatItem>) = items.filterIsInstance<WaChatItem.Msg>().map { it.bubble }
 
@@ -68,6 +70,29 @@ class ChatMappingTest {
         assertEquals(8f, b[2].gapAbove, 0f)
         assertEquals(8f, b[4].gapAbove, 0f)
         assertEquals(30f, b[5].gapAbove, 0f)
+    }
+
+    @Test fun photosAndStickersOnTheWallpaperHaveTheirOwnGaps() {
+        val b = bubbles(
+            buildChatItems(
+                listOf(
+                    msg("a", false, at(18, 9, 0)),
+                    msg("b", false, at(18, 9, 1), kind = "IMAGE", body = ""),
+                    msg("c", true, at(18, 9, 2)),
+                    msg("d", true, at(18, 9, 3), kind = "STICKER", body = ""),
+                    msg("e", false, at(18, 9, 4)),
+                    msg("f", false, at(18, 9, 5), kind = "IMAGE", body = "caption")
+                ),
+                "Sam"
+            )
+        )
+        // a photo starts 37.6 px under the row above, a sticker 26.2 px; the next run starts 23.45 px under their pill
+        assertEquals(37.6f, b[1].gapAbove, 0f)
+        assertEquals(23.45f, b[2].gapAbove, 0f)
+        assertEquals(26.2f, b[3].gapAbove, 0f)
+        assertEquals(23.45f, b[4].gapAbove, 0f)
+        // a photo with a caption sits in a bubble like any message
+        assertEquals(8f, b[5].gapAbove, 0f)
     }
 
     @Test fun newDayStartsNewRunEvenForSameSender() {
