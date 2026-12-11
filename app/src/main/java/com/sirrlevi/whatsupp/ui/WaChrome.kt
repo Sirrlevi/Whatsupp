@@ -2,7 +2,9 @@ package com.sirrlevi.whatsupp.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -259,9 +261,17 @@ internal fun WaInputBar(
     }
 }
 
-/** Round "jump to newest" button with the unread badge; with [up] it is the "jump to the first message" button. */
+/** Round scroll button with the unread badge: down arrow by default, up arrow with [up]. A long press is optional. */
 @Composable
-internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = Modifier, up: Boolean = false) {
+@OptIn(ExperimentalFoundationApi::class)
+internal fun WaScrollFab(
+    unread: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    up: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    contentDescription: String = if (up) "Scroll to first message" else "Scroll to latest"
+) {
     val p = LocalWaPalette.current
     Box(modifier.size(121.px, 116.px)) {
         Box(
@@ -271,12 +281,12 @@ internal fun WaScrollFab(unread: Int, onClick: () -> Unit, modifier: Modifier = 
                 .shadow(6.px, CircleShape)
                 .clip(CircleShape)
                 .background(p.fab)
-                .clickable(onClick = onClick),
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 if (up) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown,
-                contentDescription = if (up) "Scroll to first message" else "Scroll to latest",
+                contentDescription = contentDescription,
                 tint = p.fabIcon,
                 modifier = Modifier.size(60.px)
             )

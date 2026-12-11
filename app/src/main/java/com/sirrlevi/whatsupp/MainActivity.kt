@@ -160,6 +160,8 @@ import com.sirrlevi.whatsupp.ui.WaPalettes
 import com.sirrlevi.whatsupp.ui.WaQuote
 import com.sirrlevi.whatsupp.ui.WaReplyPreview
 import com.sirrlevi.whatsupp.ui.WaScrollFab
+import com.sirrlevi.whatsupp.ui.nextDayStart
+import com.sirrlevi.whatsupp.ui.previousDayStart
 import com.sirrlevi.whatsupp.ui.WaTopBar
 import com.sirrlevi.whatsupp.ui.buildChatItems
 import com.sirrlevi.whatsupp.ui.px
@@ -896,7 +898,8 @@ internal fun ChatScreen(
         lastItemCount = chatItems.size
         if (chatItems.isNotEmpty() && (opened || messageAdded)) listState.animateScrollToItem(chatItems.lastIndex)
     }
-    // The up / down arrows show while the person scrolls and fade away a moment after the list stops moving.
+    // The up / down arrows show while the person scrolls and fade away a moment after the list stops moving. Tapping one
+    // hops to the start (date chip) of the previous / next day; a long press goes to the very first / latest message.
     var scrollArrowsVisible by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
@@ -1174,7 +1177,12 @@ internal fun ChatScreen(
                             WaScrollFab(
                                 unread = 0,
                                 up = true,
+                                contentDescription = "Previous day",
                                 onClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(previousDayStart(chatItems, listState.firstVisibleItemIndex)) }
+                                },
+                                onLongClick = {
                                     scrollArrowsVisible = true
                                     scope.launch { listState.animateScrollToItem(0) }
                                 }
@@ -1187,7 +1195,12 @@ internal fun ChatScreen(
                         ) {
                             WaScrollFab(
                                 unread = 0,
+                                contentDescription = "Next day",
                                 onClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(nextDayStart(chatItems, listState.firstVisibleItemIndex)) }
+                                },
+                                onLongClick = {
                                     scrollArrowsVisible = true
                                     scope.launch { listState.animateScrollToItem(chatItems.lastIndex) }
                                 }
