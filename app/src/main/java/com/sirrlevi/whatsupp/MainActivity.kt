@@ -160,6 +160,8 @@ import com.sirrlevi.whatsupp.ui.WaPalettes
 import com.sirrlevi.whatsupp.ui.WaQuote
 import com.sirrlevi.whatsupp.ui.WaReplyPreview
 import com.sirrlevi.whatsupp.ui.WaScrollFab
+import com.sirrlevi.whatsupp.ui.nextDayStart
+import com.sirrlevi.whatsupp.ui.previousDayStart
 import com.sirrlevi.whatsupp.ui.WaTopBar
 import com.sirrlevi.whatsupp.ui.buildChatItems
 import com.sirrlevi.whatsupp.ui.px
@@ -168,7 +170,12 @@ import com.sirrlevi.whatsupp.update.UpdateDialog
 import com.sirrlevi.whatsupp.update.UpdateUiState
 import com.sirrlevi.whatsupp.update.summary
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.interaction.DragInteraction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -879,9 +886,31 @@ internal fun ChatScreen(
         val validIds = messages.asSequence().filterNot { it.isDeleted }.map { it.id }.toSet()
         selectedMessageIds = selectedMessageIds.intersect(validIds)
     }
-    val showJumpToLatest by remember { derivedStateOf { chatItems.isNotEmpty() && listState.canScrollForward } }
-    LaunchedEffect(chatItems.size) {
-        if (chatItems.isNotEmpty()) listState.animateScrollToItem(chatItems.lastIndex)
+    // The list jumps to the newest message when the chat opens and when a message is added, never when one is edited
+    // or deleted: wherever the person scrolled to stays put.
+    var lastItemKey by remember(contact.id) { mutableStateOf<String?>(null) }
+    var lastItemCount by remember(contact.id) { mutableStateOf(0) }
+    LaunchedEffect(chatItems) {
+        val newestKey = chatItems.lastOrNull()?.key
+        val opened = lastItemKey == null
+        val messageAdded = chatItems.size > lastItemCount && newestKey != lastItemKey
+        lastItemKey = newestKey
+        lastItemCount = chatItems.size
+        if (chatItems.isNotEmpty() && (opened || messageAdded)) listState.animateScrollToItem(chatItems.lastIndex)
+    }
+    // The up / down arrows show while the person scrolls and fade away a moment after the list stops moving. Tapping one
+    // hops to the start (date chip) of the previous / next day; a long press goes to the very first / latest message.
+    var scrollArrowsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) scrollArrowsVisible = true
+        }
+    }
+    LaunchedEffect(scrollArrowsVisible, listState.isScrollInProgress) {
+        if (scrollArrowsVisible && !listState.isScrollInProgress) {
+            delay(1200)
+            scrollArrowsVisible = false
+        }
     }
 
     val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -1136,12 +1165,47 @@ internal fun ChatScreen(
                     }
                 },
                 overlay = {
-                    if (showJumpToLatest) {
-                        WaScrollFab(
-                            unread = 0,
-                            onClick = { scope.launch { listState.animateScrollToItem(chatItems.lastIndex) } },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 33.25f.px, bottom = 51.75f.px)
-                        )
+                    Column(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 33.25f.px, bottom = 51.75f.px),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        AnimatedVisibility(
+                            visible = scrollArrowsVisible && chatItems.isNotEmpty() && listState.canScrollBackward,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            WaScrollFab(
+                                unread = 0,
+                                up = true,
+                                contentDescription = "Previous day",
+                                onClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(previousDayStart(chatItems, listState.firstVisibleItemIndex)) }
+                                },
+                                onLongClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                }
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = scrollArrowsVisible && chatItems.isNotEmpty() && listState.canScrollForward,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            WaScrollFab(
+                                unread = 0,
+                                contentDescription = "Next day",
+                                onClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(nextDayStart(chatItems, listState.firstVisibleItemIndex)) }
+                                },
+                                onLongClick = {
+                                    scrollArrowsVisible = true
+                                    scope.launch { listState.animateScrollToItem(chatItems.lastIndex) }
+                                }
+                            )
+                        }
                     }
                 }
             )
